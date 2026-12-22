@@ -276,29 +276,29 @@ assert.ok(sceneOn.includes('Weihnachtsbaum · 24. Dezember'), 'Tooltip nennt Dat
 
 // --- Vogel-Bonus ---
 assert.equal(birdCountForStreak(0), 0, 'Kein Streak: keine Vögel');
-assert.equal(birdCountForStreak(9), 0, 'Unter 10: keine Vögel');
-assert.equal(birdCountForStreak(10), 3, 'Ab 10: drei Vögel');
-assert.equal(birdCountForStreak(19), 3);
-assert.equal(birdCountForStreak(20), 4, 'Ab 20: vier Vögel');
-assert.equal(birdCountForStreak(29), 4);
-assert.equal(birdCountForStreak(30), 5, 'Ab 30: fünf Vögel');
+assert.equal(birdCountForStreak(4), 0, 'Unter 5: keine Vögel');
+assert.equal(birdCountForStreak(5), 3, 'Ab 5: drei Vögel');
+assert.equal(birdCountForStreak(9), 3);
+assert.equal(birdCountForStreak(10), 4, 'Ab 10: vier Vögel');
+assert.equal(birdCountForStreak(14), 4);
+assert.equal(birdCountForStreak(15), 5, 'Ab 15: fünf Vögel');
 assert.equal(birdCountForStreak(100), 5);
 assert.equal(birdCountForStreak(undefined), 0, 'Ohne Streak keine Vögel');
 
 const birdsFor = (scene) => (scene.match(/class="bz-bird"/g) || []).length;
-const sceneNoBirds = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24), streak: 9 });
-assert.equal(birdsFor(sceneNoBirds), 0, 'Streak 9: keine Vögel');
-const sceneBirds3 = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24), streak: 10 });
-assert.equal(birdsFor(sceneBirds3), 3, 'Streak 10: drei Vögel');
+const sceneNoBirds = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24), streak: 4 });
+assert.equal(birdsFor(sceneNoBirds), 0, 'Streak 4: keine Vögel');
+const sceneBirds3 = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24), streak: 5 });
+assert.equal(birdsFor(sceneBirds3), 3, 'Streak 5: drei Vögel');
 assert.ok(sceneBirds3.includes('bz-bird-flock'), 'Vogelschwarm ist enthalten');
-const sceneBirds4 = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24), streak: 20 });
-assert.equal(birdsFor(sceneBirds4), 4, 'Streak 20: vier Vögel');
-const sceneBirds5 = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24), streak: 30 });
-assert.equal(birdsFor(sceneBirds5), 5, 'Streak 30: fünf Vögel');
+const sceneBirds4 = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24), streak: 10 });
+assert.equal(birdsFor(sceneBirds4), 4, 'Streak 10: vier Vögel');
+const sceneBirds5 = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24), streak: 15 });
+assert.equal(birdsFor(sceneBirds5), 5, 'Streak 15: fünf Vögel');
 const sceneWithoutStreak = forestSceneHTML([session(0, 25)], { date: new Date(2026, 10, 24) });
 assert.equal(birdsFor(sceneWithoutStreak), 0, 'Ohne Streak-Option keine Vögel');
 const winterBirds = forestSceneHTML([session(0, 25)], {
-  date: new Date(2026, 11, 24), palette: WINTER_PALETTE, streak: 10
+  date: new Date(2026, 11, 24), palette: WINTER_PALETTE, streak: 5
 });
 assert.equal(birdsFor(winterBirds), 3, 'Winter: Vögel sichtbar');
 assert.ok(winterBirds.includes('christmas-tree'), 'Winter: Christbaum bleibt erhalten');

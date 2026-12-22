@@ -384,9 +384,9 @@ export class App {
 
   streakMilestoneToast(before, after) {
     const steps = [
-      { at: 30, text: 'Streak 30 – der ganze Schwarm ist da' },
-      { at: 20, text: 'Streak 20 – mehr Vögel im Wald' },
-      { at: 10, text: 'Streak 10 – Vögel im Wald' }
+      { at: 15, text: 'Streak 15 – der ganze Schwarm ist da' },
+      { at: 10, text: 'Streak 10 – mehr Vögel im Wald' },
+      { at: 5, text: 'Streak 5 – Vögel im Wald' }
     ];
     const hit = steps.find((step) => before < step.at && after >= step.at);
     return hit ? `${hit.text}.` : '';

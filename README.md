@@ -10,7 +10,7 @@ Ruhiger Fokus-Timer für Windows 11: Während des Lernens wächst ein Baum live 
 - **6 Baumarten**, freigeschaltet über Gesamtstunden (Eiche, Birke, Tanne, Ahorn, Kirsche, Ulme)
 - **Statistik**: Heute, Woche, Gesamt, Streak und 7-Tage-Balkendiagramm
 - **Streak mit Pausentagen**: Lerntage zählen; mindestens 5 in 7 Tagen halten den Streak
-- **Vogel-Bonus**: ab 10 Lerntagen fliegen 3 Vögel durch den Wald, ab 20 vier, ab 30 fünf
+- **Vogel-Bonus**: ab 5 Lerntagen fliegen 3 Vögel durch den Wald, ab 10 vier, ab 15 fünf
 - **Hell/Dunkel/System**, sanfter Klangschalen-Ton am Sessionende
 - **Waldansicht** als großes Wald-Bild mit allen Bäumen, plus Tagesverlauf
 - **Weihnachtszeit** (1.–26. Dezember): Christbaum rechts neben dem Wald, täglich abwechselnd Kerze und Kugel, Stern ab dem 24., Winterlook mit Schnee – per Schalter in den Einstellungen
@@ -33,7 +33,7 @@ Ruhiger Fokus-Timer für Windows 11: Während des Lernens wächst ein Baum live 
 
 Der Streak zählt **Lerntage**, nicht Kalendertage. Ein Tag mit mindestens einer abgeschlossenen Session zählt einmal. Pausentage erhöhen die Zahl nicht und brechen den Streak nur, wenn in den 7 Tagen bis einschließlich des Pausentags weniger als 5 Lerntage liegen. So sind bis zu 2 Pausentage in Folge möglich; vor den ersten 5 Lerntagen gibt es noch keine Toleranz. Heute bleibt offen, bis der Tag vorbei ist.
 
-Ab 10 Lerntagen erscheinen 3 Vögel in der Wald-Ansicht, ab 20 Lerntagen 4 und ab 30 Lerntagen 5. Fällt der Streak unter 10, verschwinden sie wieder.
+Ab 5 Lerntagen erscheinen 3 Vögel in der Wald-Ansicht, ab 10 Lerntagen 4 und ab 15 Lerntagen 5. Fällt der Streak unter 5, verschwinden sie wieder.
 
 ## Entwicklung
 
@@ -61,7 +61,7 @@ npm run tauri build
 
 Artefakte:
 
-- Installer: `src-tauri/target/release/bundle/nsis/Baumzeit_0.5.0_x64-setup.exe`
+- Installer: `src-tauri/target/release/bundle/nsis/Baumzeit_0.5.1_x64-setup.exe`
 - Portable: `src-tauri/target/release/baumzeit.exe`
 
 ## Daten

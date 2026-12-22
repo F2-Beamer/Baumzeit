@@ -1,5 +1,15 @@
 # Release Notes – Baumzeit
 
+## v0.5.1 (22.12.2026) – Vögel schon ab 5 Lerntagen
+
+### Geändert
+- **Vogel-Bonus:** 3 Vögel ab 5 Lerntagen, 4 ab 10 und 5 ab 15 (bisher 10, 20 und 30). Fällt der Streak unter 5, verschwinden sie wieder.
+- **Meldungen, Hilfe und README** nennen die neuen Stufen.
+
+### Artefakte
+- Installer: `Baumzeit_0.5.1_x64-setup.exe`
+- Portable: `Baumzeit-portable-0.5.1.exe`
+
 ## v0.5.0 (22.12.2026) – Neue Optik für Bäume, Blumen und Wiese
 
 ### Neu

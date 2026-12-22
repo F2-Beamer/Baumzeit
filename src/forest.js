@@ -40,12 +40,12 @@ export const WINTER_PALETTE = {
   bird: '#3a4a52'
 };
 
-// Vogel-Bonus: 3 Vögel ab 10 Lerntagen, 4 ab 20, 5 ab 30.
+// Vogel-Bonus: 3 Vögel ab 5 Lerntagen, 4 ab 10, 5 ab 15.
 export function birdCountForStreak(streak) {
   const n = Number(streak);
-  if (!Number.isFinite(n) || n < 10) return 0;
-  if (n >= 30) return 5;
-  if (n >= 20) return 4;
+  if (!Number.isFinite(n) || n < 5) return 0;
+  if (n >= 15) return 5;
+  if (n >= 10) return 4;
   return 3;
 }
 
