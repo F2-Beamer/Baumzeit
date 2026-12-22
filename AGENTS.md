@@ -9,11 +9,12 @@
 - `cd src-tauri; cargo check` – Rust prüfen. PowerShell wertet Cargo-Stderr teils als Fehler; Exitcode (`$LASTEXITCODE`) prüfen.
 - `node scripts/christmas-preview.mjs` – erzeugt `design/preview/*` aus `christmas.js`/`forest.js` neu.
 - `node scripts/tree-preview.mjs` – erzeugt `design/baumarten-preview.html` (alle Arten, Stufen, Wald, Winter) neu.
+- `node scripts/season-preview.mjs` – erzeugt `design/jahreszeiten-preview.html` (alle Jahres- und Tageszeiten) neu.
 
 ## Architektur
 - **Tauri 2 + Vanilla JS/Vite**, kein Framework/TypeScript. UI, Doku und Commit-Texte auf Deutsch.
 - **Einstieg:** `index.html` → `src/main.js` → `src/app.js` (`App`). Hauptfenster und Mini (`index.html?view=mini`) sind getrennte Webviews, beide in `src-tauri/tauri.conf.json` definiert.
-- **Frontend-Module:** `app.js` (Zustand, Timer, Rendering, Persistenz), `trees.js` (Schnittstelle für Baum-SVGs, Wachstumsstufen), `tree-shapes.js` (Wuchsformen je Art), `meadow.js` (Gras und Blumen), `draw.js` (Zufall, Pfade, Farben), `forest.js` (Wald-Szene), `forest-layout.js` (Raster, Baumplätze `session.spot`), `forest-editor.js` (Umpflanzen per Maus), `christmas.js` (Weihnachtszeit), `stats.js` (reine Statistik), `storage.js` (Tauri invoke bzw. `localStorage`-Fallback `baumzeit-state`), `sound.js` (Audio).
+- **Frontend-Module:** `app.js` (Zustand, Timer, Rendering, Persistenz), `trees.js` (Schnittstelle für Baum-SVGs, Wachstumsstufen), `tree-shapes.js` (Wuchsformen je Art), `meadow.js` (Gras und Blumen), `draw.js` (Zufall, Pfade, Farben), `forest.js` (Wald-Szene), `forest-layout.js` (Raster, Baumplätze `session.spot`), `forest-editor.js` (Umpflanzen per Maus), `season.js` (Jahreszeit, Baum- und Bodenfarben), `daylight.js` (Licht nach Uhrzeit, Himmel), `wildlife.js` (Tiere und Wind in eigener SVG-Ebene), `christmas.js` (Weihnachtszeit), `stats.js` (reine Statistik), `storage.js` (Tauri invoke bzw. `localStorage`-Fallback `baumzeit-state`), `sound.js` (Audio).
 - **Mini-Fenster** speichert nie selbst: Es erhält Snapshots per Tauri-Event `timer:snapshot` vom Hauptfenster und sendet `mini:action`/`mini:request` zurück.
 - **Rust-Backend:** `src-tauri/src/main.rs` → `baumzeit_lib::run()` in `src-tauri/src/lib.rs` (Persistenz, Tray, Fenster, Single-Instance, Autostart/Notification).
 - **v0.4.0:** `PLAN-V0.4.0.md` – Streak-Toleranz (5 von 7 Lerntagen), Lernzeit auf der Timer-Seite, Vogel-Bonus; umgesetzt in `stats.js`, `forest.js`, `app.js`.
@@ -27,6 +28,7 @@
 ## Konventionen / Gotchas
 - `npm run check` importiert `src/app.js`: Dort nichts DOM- oder Tauri-abhängiges auf Modulebene ausführen, sonst bricht die Testsuite.
 - Baumwachstum kommt ausschließlich aus `trees.js` (`stageForMinutes`, `meadowStageForMinutes`, `heightForMinutes`). `normalizeSession()` leitet `stage`/`meadowStage` aus den Minuten ab – geänderte Grenzen stufen bestehende Sessions beim nächsten Laden neu ein. Baumgröße ist ab 60 Minuten gedeckelt.
+- Bewegungen im Wald: CSS-Animationen innerhalb der Haupt-SVG legen Elemente vor alle anderen. Bäume daher nur per SMIL bewegen, alles andere gehört in die Ebene `.bz-air`. `forestSceneHTML()` ohne `daylight`/`seasons`/`wildlife` liefert den zeitlosen Look.
 - Versionsanzeige im Hilfe-Tab: `__APP_VERSION__` kommt per Vite-`define` aus `package.json`; in Tauri wird zusätzlich `getVersion()` (aus `tauri.conf.json`) verwendet.
 - Bei jeder inhaltlichen Änderung Version anheben in: `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, `README.md` (Installer-Dateiname), `RELEASE-NOTES.md`. Danach `npm run check` und `npm run tauri build` (enthält den Vite-Build).
 - Sicherheit: CSP in `src-tauri/tauri.conf.json` nicht aufweichen (erlaubt u. a. `asset:`/`blob:` für Medien); Capabilities in `src-tauri/capabilities/default.json` minimal halten. HTML nur mit `escapeHTML`/`escapeAttr` ausgeben; `innerHTML` nur mit bewusst sicheren/statischen Daten.

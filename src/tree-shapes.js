@@ -1,7 +1,7 @@
 // Wuchsformen der Baumarten. Koordinaten der Baupläne: x ab Stammmitte,
 // y als Höhe über dem Boden, jeweils für den ausgewachsenen Baum (Stufe 4).
 
-import { Pen, blade, mix } from './draw.js';
+import { Pen, blade, dot, mix } from './draw.js';
 
 const TAU = Math.PI * 2;
 const BASE = 132;
@@ -159,7 +159,67 @@ function barkMarks(species, trunkAt, width, height, rnd) {
   return pen;
 }
 
-function broadleaf(species, pal, stage, rnd, snow) {
+/** Kahle Krone: vom Ast zu jedem früheren Laubbüschel ein Zweig, der sich fein verästelt. */
+function bareCrown(species, plan, limbs, clumps, g, rnd, snow, X, Y) {
+  const boughs = new Pen();
+  const twigs = new Pen();
+  const drifts = new Pen();
+  const along = (l, t) => {
+    const u = 1 - t;
+    return [u * u * l[0] + 2 * u * t * l[2] + t * t * l[4], u * u * l[1] + 2 * u * t * l[3] + t * t * l[5]];
+  };
+  const wood = limbs.concat((plan.twigs || []).map((t) => (
+    [X(t[0], t[1]), Y(t[1]), X(t[2], t[3]), Y(t[3]), X(t[4], t[5]), Y(t[5]), 1, 0.5]
+  )));
+  const anchors = wood.flatMap((l) => [0.55, 0.75, 0.96].map((t) => along(l, t)));
+
+  // Schnee liegt nur auf Ästen, die flach genug sind.
+  limbs.slice(1).forEach((l) => {
+    const [ax, ay] = along(l, 0.25);
+    if (Math.abs(l[4] - ax) < Math.abs(l[5] - ay) * 0.35) return;
+    const lift = (l[6] + l[7]) * 0.2;
+    drifts.move(ax, ay - lift).quad(l[2] * 0.6 + l[4] * 0.4, l[3] * 0.6 + l[5] * 0.4 - lift, l[4], l[5] - l[7] * 0.4);
+  });
+
+  clumps.forEach((c) => {
+    let from = anchors[0];
+    let best = Infinity;
+    anchors.forEach((a) => {
+      const distance = Math.hypot(a[0] - c.x, a[1] - c.y) + (a[1] < c.y ? 30 : 0);
+      if (distance < best) { best = distance; from = a; }
+    });
+    const bend = (rnd() - 0.5) * 4;
+    boughs.move(...from).quad((from[0] + c.x) / 2 + bend, (from[1] + c.y) / 2 + 1.5, c.x, c.y);
+    if (Math.abs(c.x - from[0]) > 5) {
+      drifts.move((from[0] + c.x) / 2 + bend * 0.5, (from[1] + c.y) / 2 + 0.2).line(c.x, c.y - 0.7);
+    }
+    const heading = Math.atan2((c.y - from[1]) - 6 * g, c.x - from[0]);
+    for (let i = 0; i < 5; i += 1) {
+      const angle = heading + (i - 2) * 0.5 + (rnd() - 0.5) * 0.3;
+      const length = ((c.rx + c.ry) / 2) * (0.75 + rnd() * 0.4);
+      const ex = c.x + Math.cos(angle) * length;
+      const ey = c.y + Math.sin(angle) * length;
+      twigs.move(c.x, c.y).quad((c.x + ex) / 2, (c.y + ey) / 2 + 1, ex, ey);
+      for (const t of [0.45, 0.72]) {
+        const side = angle + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.3);
+        const bx = c.x + (ex - c.x) * t;
+        const by = c.y + (ey - c.y) * t + 0.5;
+        twigs.move(bx, by).line(bx + Math.cos(side) * length * 0.42, by + Math.sin(side) * length * 0.42);
+      }
+    }
+  });
+
+  if (species === 'birke') {
+    plan.strands.from.forEach(([sx, sy]) => {
+      const x = X(sx, sy);
+      const length = plan.strands.length * g * (0.6 + rnd() * 0.4);
+      twigs.move(x, Y(sy + 5)).quad(x + 0.8, Y(sy + 5) + length * 0.5, x + (rnd() - 0.5) * 2, Y(sy + 5) + length);
+    });
+  }
+  return { boughs, twigs, drifts };
+}
+
+function broadleaf(species, look, pal, stage, rnd, snow) {
   const plan = PLANS[species];
   const g = GROWTH[stage];
   const flip = rnd() < 0.5 ? -1 : 1;
@@ -210,6 +270,18 @@ function broadleaf(species, pal, stage, rnd, snow) {
     const y = c[1] + (rnd() - 0.5) * 5;
     return { x: X(c[0] + (rnd() - 0.5) * 5, y), y: Y(y), rx: c[2] * wide * k, ry: c[3] * tall * k, tier: c[4] };
   });
+  if (look.bare) {
+    const crown = bareCrown(species, plan, limbs, clumps, g, rnd, snow, X, Y);
+    const twigColor = birch ? '#5f5148' : mix(pal.bark, '#2c2018', 0.3);
+    let out = crown.twigs.stroke(twigColor, '.5') + crown.boughs.stroke(twigColor, (1.5 * girth).toFixed(1)) + timber;
+    if (snow) {
+      const mound = new Pen();
+      mound.move(50 - half - flare - 3, BASE + 1.4).quad(50, BASE - 4 * g, 50 + half + flare + 3, BASE + 1.4).close();
+      out += crown.drifts.stroke(SNOW, (1.5 * g).toFixed(1)) + mound.fill(SNOW);
+    }
+    return out;
+  }
+
   const [c0, c1, c2, c3] = pal.c;
   const tones = [
     { shade: mix(pal.dark, '#16261d', 0.22), base: mix(pal.dark, c0, 0.45), light: c0 },
@@ -267,15 +339,28 @@ function broadleaf(species, pal, stage, rnd, snow) {
   }
 
   let fallen = '';
-  if (species === 'kirsche' && !snow && stage > 2) {
+  if (look.litter && !snow && stage > 2) {
     const petals = new Pen();
     for (let i = 0; i < 11; i += 1) blade(petals, 50 + (rnd() - 0.5) * 62, BASE + rnd() * 3, rnd() * TAU, 1.8, 0.6);
     fallen = petals.fill(c2);
   }
 
+  let fruit = '';
+  if (look.fruit && stage > 2) {
+    const cherries = new Pen();
+    for (let i = 0; i < 16; i += 1) {
+      const c = clumps[(i * 5) % clumps.length];
+      const x = c.x + (rnd() - 0.5) * c.rx * 1.3;
+      const y = c.y + (rnd() - 0.2) * c.ry * 0.9;
+      dot(cherries, x, y, 1.15);
+      dot(cherries, x + 2.1, y + 0.7, 1.15);
+    }
+    fruit = cherries.fill('#c4283a');
+  }
+
   return fallen + foliage[0] + timber + hanging + loose.fill(tones[1].base)
     + foliage[1] + foliage[2] + deep.fill(tones[1].shade, ' opacity=".6"')
-    + bright.fill(mix(c3, '#ffffff', species === 'kirsche' ? 0.45 : 0.12));
+    + bright.fill(mix(c3, '#ffffff', look.blossom ? 0.45 : 0.12)) + fruit;
 }
 
 function conifer(pal, stage, rnd, snow) {
@@ -353,7 +438,7 @@ function conifer(pal, stage, rnd, snow) {
   return out;
 }
 
-function seedling(species, pal, stage, rnd, snow) {
+function seedling(species, look, pal, stage, rnd, snow) {
   const h = (stage === 0 ? 11 : 29) * (0.93 + rnd() * 0.14);
   const bend = (rnd() - 0.5) * 5;
   const top = [50 + bend * 0.4, BASE - h];
@@ -388,39 +473,48 @@ function seedling(species, pal, stage, rnd, snow) {
     const spots = stage === 0
       ? [[0.75, -1, 9], [0.8, 1, 9]]
       : [[0.36, -1, 11], [0.48, 1, 12.5], [0.64, -1, 13], [0.76, 1, 12], [0.92, -1, 10], [0.97, 1, 10]];
-    spots.forEach(([t, side, size], i) => {
+    spots.forEach(([t, side, full], i) => {
+      let size = full;
       const [x, y] = at(t);
+      if (look.bare) size *= 0.5;
       const up = 0.3 + t * 0.35 + rnd() * 0.3;
       const angle = side > 0 ? -up : Math.PI + up;
       const len = size * (0.92 + rnd() * 0.18);
       const sx = x + Math.cos(angle) * 1.8;
       const sy = y + Math.sin(angle) * 1.8;
+      if (look.bare) {
+        // Im Winter bleiben nur Zweige mit Knospen.
+        stem.move(x, y).line(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+        tips.push([x + Math.cos(angle) * len * 0.6, y + Math.sin(angle) * len * 0.6 - 0.9]);
+        return;
+      }
       stem.move(x, y).line(sx, sy);
       leafShape(i % 2 ? back : front, species, sx, sy, angle, len);
       veins.move(sx, sy).line(sx + Math.cos(angle) * len * 0.8, sy + Math.sin(angle) * len * 0.8);
       if (i > spots.length - 4) tips.push([x + Math.cos(angle) * len * 0.55, y + Math.sin(angle) * len * 0.55 - 1.4]);
     });
-    if (stage === 1) leafShape(front, species, top[0], top[1], -Math.PI / 2 + bend * 0.05, 10);
+    if (stage === 1 && !look.bare) leafShape(front, species, top[0], top[1], -Math.PI / 2 + bend * 0.05, 10);
   }
 
   // Junge Kirschen tragen grüne Blätter, erst die Krone blüht.
-  const c = species === 'kirsche' ? ['#6d8a55', '#7f9d63', '#98b47b', '#b3c999'] : pal.c;
+  const c = look.blossom ? ['#6d8a55', '#7f9d63', '#98b47b', '#b3c999'] : pal.c;
   let out = stem.stroke(species === 'birke' ? '#8f7f69' : mix(pal.bark, c[1], stage === 0 ? 0.7 : 0.25), stage === 0 ? '1.3' : '1.7')
     + back.fill(c[0]) + front.fill(c[1]) + veins.stroke(c[3], '.45', ' opacity=".8"');
   if (snow) {
     const caps = new Pen();
-    tips.forEach(([x, y]) => clump(caps, x, y, 3.4, 1.2, { lobes: 6, bulge: 1.2, inner: 0.95 }, rnd));
+    tips.forEach(([x, y]) => clump(caps, x, y, look.bare ? 2 : 3.4, look.bare ? 0.7 : 1.2, { lobes: 6, bulge: 1.2, inner: 0.95 }, rnd));
     out += caps.fill(SNOW, ' opacity=".93"');
   }
   return out;
 }
 
-/** Baum ohne Rahmen; species muss eine bekannte Art sein, stage 0 bis 4. */
-export function drawTree(species, pal, stage, rnd, snow) {
+/** Baum ohne Rahmen; look stammt aus treeLook(), stage 0 bis 4. */
+export function drawTree(species, look, stage, rnd, snow) {
+  const { pal } = look;
   // Leichte Farbabweichung je Baum: mal kühler, mal wärmer.
   const warm = rnd();
-  const tint = (color) => mix(color, warm < 0.5 ? '#2f5a4a' : '#d9c36a', Math.abs(warm - 0.5) * 0.2);
-  const own = species === 'kirsche' ? pal : { ...pal, c: pal.c.map(tint), dark: tint(pal.dark) };
-  if (stage < 2) return seedling(species, own, stage, rnd, snow);
-  return species === 'tanne' ? conifer(own, stage, rnd, snow) : broadleaf(species, own, stage, rnd, snow);
+  const tint = (color) => mix(color, look.tint[warm < 0.5 ? 0 : 1], Math.abs(warm - 0.5) * 0.2);
+  const own = look.blossom ? pal : { ...pal, c: pal.c.map(tint), dark: tint(pal.dark) };
+  if (stage < 2) return seedling(species, look, own, stage, rnd, snow);
+  return species === 'tanne' ? conifer(own, stage, rnd, snow) : broadleaf(species, look, own, stage, rnd, snow);
 }

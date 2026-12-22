@@ -378,6 +378,9 @@ input, select { font: inherit; }
   height: auto;
   min-height: 280px;
 }
+.forest-scene > .bz-air { position: absolute; inset: 0; height: 100%; min-height: 0; pointer-events: none; will-change: transform; }
+/* Jahreszeiten ohne Tageszeit: Das dunkle Thema dimmt den Wald. */
+html[data-theme="dark"] .forest-scene.by-theme .bz-land, html[data-theme="dark"] .forest-scene.by-theme .bz-windgrass { filter: brightness(0.68); }
 .bz-tree { cursor: pointer; }
 .bz-tree:hover, .bz-tree.is-active { filter: brightness(1.1) saturate(1.08); }
 .forest-scene.editing { user-select: none; }

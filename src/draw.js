@@ -76,6 +76,12 @@ export class Pen {
   }
 }
 
+/** Kleiner runder Punkt. */
+export function dot(pen, x, y, r) {
+  pen.move(x - r, y).quad(x - r, y - r, x, y - r).quad(x + r, y - r, x + r, y)
+    .quad(x + r, y + r, x, y + r).quad(x - r, y + r, x - r, y).close();
+}
+
 /** Spitz zulaufendes Blatt bzw. Halm von (x, y) in Richtung angle. */
 export function blade(pen, x, y, angle, length, width, bend = 0) {
   const tx = x + Math.cos(angle) * length;

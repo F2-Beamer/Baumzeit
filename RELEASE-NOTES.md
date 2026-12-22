@@ -1,5 +1,27 @@
 # Release Notes – Baumzeit
 
+## v0.7.0 (22.12.2026) – Tageszeit, Jahreszeiten, Tiere und Wind
+
+### Neu
+- **Tageszeit:** Himmel und Licht im Wald folgen der Uhr, mit Morgenrot, wandernder Sonne, Abendlicht, Mond und Sternen. Die Tage sind im Winter kurz und im Sommer lang.
+- **Jahreszeiten:** Kirschblüte im Frühling, Kirschen im Sommer, buntes Laub im Herbst, kahle Laubbäume und Schnee von Dezember bis Februar. Die Bäume wechseln gestaffelt über drei Wochen.
+- **Tiere:** Schmetterlinge, Hase, Glühwürmchen, Eichhörnchen, Igel, Rotkehlchen und Eule, passend zu Jahres- und Tageszeit.
+- **Wind:** Gras und Baumkronen wiegen sich leicht, Blütenblätter und Laub treiben vorbei.
+- **Drei Schalter** in den Einstellungen: Tageszeit, Jahreszeiten sowie Tiere und Wind.
+
+### Geändert
+- Mit eingeschalteter Tageszeit richtet sich die Waldszene nach der Uhr statt nach dem Hell/Dunkel-Thema.
+- Die Vögel des Streak-Bonus schlafen nachts.
+
+### Hinweis
+- Timer, Mini-Fenster, Verlauf und Baumarten-Auswahl behalten den bisherigen Look.
+- Ab 60 Bäumen stehen die Baumkronen still. Bei ausgeschalteten Windows-Animationen bewegt sich nichts.
+- Sonnenzeiten sind feste Werte für Mitteleuropa; es wird kein Standort abgefragt.
+
+### Artefakte
+- Installer: `Baumzeit_0.7.0_x64-setup.exe`
+- Portable: `Baumzeit-portable-0.7.0.exe`
+
 ## v0.6.1 (22.12.2026) – Bäume selbst platzieren
 
 ### Neu

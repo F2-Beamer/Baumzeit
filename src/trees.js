@@ -4,6 +4,7 @@
 import { mulberry32 } from './draw.js';
 import { drawTree } from './tree-shapes.js';
 import { meadowSVG } from './meadow.js';
+import { treeLook } from './season.js';
 
 export { mulberry32 };
 
@@ -29,7 +30,8 @@ export const SPECIES_LIST = [
 const drawn = new Map();
 const DRAWN_LIMIT = 600;
 
-export function treeSVG(speciesId, stage, seed, cls, snow, meadowStage = 0) {
+/** season: 'classic' (zeitlos), 'spring', 'summer', 'autumn' oder 'winter'. */
+export function treeSVG(speciesId, stage, seed, cls, snow, meadowStage = 0, season = 'classic') {
   const species = Object.hasOwn(SPECIES, speciesId) ? speciesId : 'eiche';
   const step = Math.max(0, Math.min(4, Math.round(Number(stage)) || 0));
   const number = Number(seed) || 1;
@@ -37,11 +39,11 @@ export function treeSVG(speciesId, stage, seed, cls, snow, meadowStage = 0) {
   // forest.js entfernt diese Ellipse anhand von cx/cy – Werte dort mitändern.
   const ground = '<ellipse cx="50" cy="133" rx="' + (step < 2 ? 11 : 23) + '" ry="4.5" fill="rgba(46,56,48,.12)"/>';
   // Eigener Zufall für die Wiese, damit der Baum beim Aufblühen seine Form behält.
-  const key = [species, step, number, !!snow, meadow].join('|');
+  const key = [species, step, number, !!snow, meadow, season].join('|');
   let body = drawn.get(key);
   if (body === undefined) {
-    body = drawTree(species, SPECIES[species], step, mulberry32(number * 7919 + 13), !!snow)
-      + meadowSVG(meadow, mulberry32(number * 6151 + 29), !!snow);
+    body = drawTree(species, treeLook(species, SPECIES[species], season), step, mulberry32(number * 7919 + 13), !!snow)
+      + meadowSVG(meadow, mulberry32(number * 6151 + 29), !!snow, season);
     if (drawn.size >= DRAWN_LIMIT) drawn.clear();
     drawn.set(key, body);
   }

@@ -4,6 +4,9 @@
 import { treeSVG, stageForMinutes, meadowStageForMinutes, mulberry32 } from './trees.js';
 import { layoutForest, gridRange, spotCenter, FOREST_CENTER } from './forest-layout.js';
 import { groundCover } from './meadow.js';
+import { GROUND, seasonAt, treeSeason } from './season.js';
+import { lightAt, lightMatrix, litColor, skySVG } from './daylight.js';
+import { wildlifeSVG } from './wildlife.js';
 import { christmasState, christmasTreeSVG } from './christmas.js';
 
 function esc(value) {
@@ -111,6 +114,36 @@ function growAnimation(elapsed) {
     + ' values="0;1.04;1" keyTimes="0;.7;1" calcMode="spline" keySplines=".2 .7 .3 1;.4 0 .6 1"/>';
 }
 
+// Ab dieser Baumzahl schwingen nur noch Gras und Blätter, damit der Wald flüssig bleibt.
+const SWAY_LIMIT = 60;
+
+// Neigt den Baum um den Stammfuß: unten steht er still, oben schwingt er am weitesten.
+function swayAnimation(seed) {
+  const rnd = mulberry32((Number(seed) || 1) * 3571 + 11);
+  const lean = 0.5 + rnd() * 0.5;
+  const values = [0, lean, 0.1, lean * 1.7, 0, -lean * 0.6, 0].map((v) => v.toFixed(2)).join(';');
+  return '<animateTransform attributeName="transform" type="skewX" repeatCount="indefinite" calcMode="spline"'
+    + ` dur="${(7 + rnd() * 4).toFixed(1)}s" begin="-${(rnd() * 9).toFixed(1)}s" values="${values}"`
+    + ' keyTimes="0;.16;.32;.5;.7;.85;1" keySplines="' + Array(6).fill('.4 0 .6 1').join(';') + '"/>';
+}
+
+function grassVars(light, ground) {
+  const { grass, grassLight } = GROUND[ground];
+  return `--bz-grass:${litColor(grass, light)};--bz-grassLight:${litColor(grassLight, light)}`;
+}
+
+/** Führt Himmel und Licht einer gezeichneten Szene nach, ohne die Bäume neu zu zeichnen. */
+export function updateLight(scene, date) {
+  const sky = scene.querySelector('.bz-sky[data-frame]');
+  const filter = scene.querySelector('#bzLight');
+  if (!sky || !filter) return;
+  const { ground } = scene.dataset;
+  const light = lightAt(date, ground === 'winter');
+  sky.innerHTML = skySVG(light, JSON.parse(sky.dataset.frame));
+  filter.innerHTML = lightMatrix(light);
+  scene.style.cssText = grassVars(light, ground);
+}
+
 // Alle Felder in einem Pfad, damit auch große Wälder schnell bleiben.
 function plantingGrid({ cols, rows }) {
   let d = '';
@@ -127,19 +160,27 @@ function plantingGrid({ cols, rows }) {
  * Wald-Szene.
  * @param {Array} sessions gepflanzte Sessions
  * @param {{date?: Date|number|string, christmas?: boolean, palette?: object, streak?: number, grow?: {id: string, elapsed: number},
- *   edit?: {selected: string|null}}} options
+ *   edit?: {selected: string|null}, daylight?: boolean, seasons?: boolean, wildlife?: boolean, still?: boolean}} options
  *   grow: frisch gepflanzter Baum, der noch wächst (elapsed in Millisekunden)
  *   edit: Raster zum Umpflanzen anzeigen
+ *   daylight, seasons, wildlife: Tageszeit, Jahreszeiten sowie Tiere und Wind (Standard: aus)
+ *   still: keine Bewegung (für Nutzer mit ausgeschalteten Animationen)
  */
 export function forestSceneHTML(sessions, options = {}) {
   const date = options.date === undefined ? new Date() : new Date(options.date);
   const xmas = options.christmas === false ? null : christmasState(date);
-  const winter = !!(xmas && xmas.active);
-  const palette = options.palette || VAR_PALETTE;
-  const birdCount = birdCountForStreak(options.streak);
+  const christmas = !!(xmas && xmas.active);
+  const season = options.seasons ? seasonAt(date) : 'classic';
+  const winter = christmas || season === 'winter'; // Schnee am Boden
+  const light = options.daylight ? lightAt(date, winter) : null;
+  // Ohne Tages- und Jahreszeit kommen die Farben aus dem Hell/Dunkel-Thema.
+  const fixed = light || options.seasons ? GROUND[winter ? 'winter' : season] : null;
+  const palette = options.palette || { ...VAR_PALETTE, ...fixed };
+  const birdCount = light && light.phase === 'night' ? 0 : birdCountForStreak(options.streak);
+  if (fixed && !light) palette.bird = VAR_PALETTE.bird;
 
   const trees = (sessions || []).filter((s) => s && Number(s.minutes) > 0);
-  if (!trees.length && !winter) {
+  if (!trees.length && !christmas) {
     return '<div class="empty-state">Noch kein Baum gepflanzt.<br>Starte deine erste Session – der Wald wächst mit jeder Minute.</div>';
   }
 
@@ -158,7 +199,7 @@ export function forestSceneHTML(sessions, options = {}) {
   const xmasBaseY = groundY + 12;
   const forestEdge = placed.reduce((edge, p) => Math.max(edge, p.x + 55 * p.scale), range ? gridTo.x - 40 : 0);
   const xmasX = placed.length ? Math.max(735, forestEdge + 150) : FOREST_CENTER.x;
-  const xmasBox = winter ? { x: xmasX - 100, y: xmasBaseY - 300, w: 200, h: 300 } : null;
+  const xmasBox = christmas ? { x: xmasX - 100, y: xmasBaseY - 300, w: 200, h: 300 } : null;
 
   // Ausschnitt auf vorhandene Bäume zoomen (mit Rand), damit der Wald die Fläche füllt.
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -209,32 +250,44 @@ export function forestSceneHTML(sessions, options = {}) {
   const meadowPath = `M${vbX} ${horizon + 4} C${at(0.17)} ${horizon - 12} ${at(0.29)} ${horizon + 8} ${at(0.46)} ${horizon - 2}`
     + ` S${at(0.79)} ${horizon - 12} ${right} ${horizon + 4} V${bottom} H${vbX} Z`;
   const hill = (t, rx, ry, color, opacity) => `<ellipse cx="${at(t)}" cy="${horizon + 30}" rx="${Math.round(vbW * rx)}" ry="${Math.round(ry * zoom)}" fill="${color}" opacity="${opacity}"/>`;
-  const cover = groundCover({ x: vbX, y: horizon, w: vbW, h: bottom - horizon, winter, palette });
+  const frame = { x: vbX, y: vbY, w: vbW, h: vbH, horizon, bottom };
+  const lively = !!options.wildlife && !options.edit;
+  // Im Wind wiegt sich nur Gras, das kein Baum verdeckt: Es liegt in der Ebene über dem Wald.
+  const isOpen = (px, py) => !placed.some((p) => (
+    Math.abs(p.x - px) < 52 * p.scale + 6 && py < p.y + 8 && py > p.y - 134 * p.scale
+  )) && !(xmasBox && px > xmasBox.x - 8 && px < xmasBox.x + xmasBox.w + 8 && py > xmasBox.y && py < xmasBaseY + 10);
+  const cover = groundCover({
+    x: vbX, y: horizon, w: vbW, h: bottom - horizon, winter, palette, season, isOpen: lively ? isOpen : null
+  });
+  const swayTrees = lively && !options.still && placed.length < SWAY_LIMIT;
 
-  const hills = `
-    <defs>
-      <linearGradient id="forestSky" x1="0" y1="0" x2="0" y2="1">
+  const sky = light
+    ? skySVG(light, frame)
+    : `<defs><linearGradient id="forestSky" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${palette.skyA}"/>
         <stop offset="100%" stop-color="${palette.skyB}"/>
-      </linearGradient>
+      </linearGradient></defs>
+      <rect x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" fill="url(#forestSky)"/>`;
+
+  const land = `
+    <defs>
       <linearGradient id="forestGround" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${palette.groundA}"/>
         <stop offset="100%" stop-color="${palette.groundB}"/>
       </linearGradient>
     </defs>
-    <rect x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" fill="url(#forestSky)"/>
     ${hill(0.2, 0.29, 72, palette.hillFar, 0.55)}
     ${hill(0.8, 0.31, 77, palette.hillFar, 0.5)}
     ${hill(0.5, 0.4, 62, palette.hillNear, 0.45)}
     <path class="bz-meadow" d="${meadowPath}" fill="url(#forestGround)"/>
     ${snowBanks}
-    ${cover}
+    ${cover.html}
   `;
 
   const treeGroups = placed.map(({ s, scale, x, y }) => {
     const stage = stageForMinutes(s.minutes);
     const meadowStage = meadowStageForMinutes(s.minutes);
-    const inner = treeSVG(s.species, stage, s.seed, '', winter, meadowStage)
+    const inner = treeSVG(s.species, stage, s.seed, '', winter, meadowStage, options.seasons ? treeSeason(date, s.seed) : 'classic')
       .replace(/^<svg[^>]*>/, '')
       .replace(/<\/svg>$/, '')
       .replace(/<ellipse[^>]*cx="50"[^>]*cy="133"[^>]*\/>/, ''); // Bodenschatten durch flacheren ersetzen
@@ -244,7 +297,9 @@ export function forestSceneHTML(sessions, options = {}) {
     const chosen = options.edit && options.edit.selected === s.id;
     return `<g class="bz-tree${chosen ? ' is-selected' : ''}" data-tree="${esc(s.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})">`
       + (growing ? '<g class="bz-grow">' + growAnimation(options.grow.elapsed) : '')
+      + (swayTrees ? '<g>' + swayAnimation(s.seed) : '')
       + `<g transform="translate(-50 -132)">${shadow}${inner}</g>`
+      + (swayTrees ? '</g>' : '')
       + (growing ? '</g>' : '') + '</g>';
   }).join('');
 
@@ -269,11 +324,13 @@ export function forestSceneHTML(sessions, options = {}) {
   const birdFlyTo = Math.round(right + 80);
   const birdStill = Math.round(vbX + vbW * 0.28);
   const birdLabel = birdCount ? ` und ${birdCount} Vögeln` : '';
-  const label = winter
+  const label = christmas
     ? `Verschneiter Wald mit ${n} Bäumen${birdLabel} und Weihnachtsbaum`
-    : `Wald mit ${n} Bäumen${birdLabel}`;
+    : `${winter ? 'Verschneiter Wald' : 'Wald'} mit ${n} Bäumen${birdLabel}`;
 
-  const scene = `<div class="forest-scene${winter ? ' winter' : ''}${range ? ' editing' : ''}" role="img" aria-label="${esc(label)}">
+  // Eigene Variablen, damit updateLight() das bewegte Gras ohne teuren Filter nachfärben kann.
+  const grassFill = (name) => (light ? `var(--bz-${name})` : palette[name]);
+  const scene = `<div class="forest-scene${winter ? ' winter' : ''}${range ? ' editing' : ''}${fixed && !light ? ' by-theme' : ''}" role="img" ${light ? ` data-ground="${winter ? 'winter' : season}" style="${grassVars(light, winter ? 'winter' : season)}"` : ''} aria-label="${esc(label)}">
     <svg viewBox="${vbX} ${vbY} ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <style>
         .bz-flake{animation-name:bzFall;animation-timing-function:linear;animation-iteration-count:infinite}
@@ -293,14 +350,23 @@ export function forestSceneHTML(sessions, options = {}) {
           .bz-wing-far{transform:rotate(18deg)}
         }
       </style>
-      ${hills}
+      ${light ? `<filter id="bzLight" color-interpolation-filters="sRGB">${lightMatrix(light)}</filter>` : ''}
+      <g class="bz-sky"${light ? ` data-frame="${esc(JSON.stringify(frame))}"` : ''}>${sky}</g>
       ${birds}
+      <g class="bz-land"${light ? ' filter="url(#bzLight)"' : ''}>
+      ${land}
       ${range ? plantingGrid(range) : ''}
       ${treeGroups}
+      </g>
       ${range ? '<ellipse class="bz-target" rx="24" ry="10"/>' : ''}
       ${xmasTree}
-      ${winter ? flakeField(vbX, vbY, vbW, zoom) : ''}
+      ${christmas ? flakeField(vbX, vbY, vbW, zoom) : ''}
     </svg>
+    ${lively ? wildlifeSVG({
+      frame, trees: placed, season: winter && !options.seasons ? 'winter' : season, phase: light ? light.phase : 'day', date,
+      grass: cover.moving, palette: { grass: grassFill('grass'), grassLight: grassFill('grassLight') },
+      still: !!options.still, lit: !!light, keepRightFree: christmas
+    }) : ''}
   </div>`;
 
   if (!placed.length) {

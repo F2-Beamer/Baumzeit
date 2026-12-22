@@ -13,6 +13,8 @@ Ruhiger Fokus-Timer für Windows 11: Während des Lernens wächst ein Baum live 
 - **Vogel-Bonus**: ab 5 Lerntagen fliegen 3 Vögel durch den Wald, ab 10 vier, ab 15 fünf
 - **Hell/Dunkel/System**, sanfter Klangschalen-Ton am Sessionende
 - **Waldansicht** als großes Wald-Bild mit allen Bäumen auf festen Plätzen, Info-Kärtchen je Baum (Überfahren oder Klick), plus Tagesverlauf
+- **Tageszeit und Jahreszeiten** im Wald: Sonne, Abendrot, Mond und Sterne nach Uhrzeit; Blüte, Herbstlaub und kahle Bäume nach Monat
+- **Tiere und Wind**: passende Tiere je nach Jahres- und Tageszeit, wiegendes Gras, treibende Blätter – alles einzeln abschaltbar
 - **Umpflanzen**: Bäume auf einem Raster per Ziehen oder Klick selbst platzieren, mit Rückgängig und automatischer Anordnung
 - **Weihnachtszeit** (1.–26. Dezember): Christbaum rechts neben dem Wald, täglich abwechselnd Kerze und Kugel, Stern ab dem 24., Winterlook mit Schnee – per Schalter in den Einstellungen
 - **Mini-Modus** (kompakt, immer im Vordergrund) über Titelleisten-Button oder `Strg+M`; **Tray**: Schließen legt die App in den Tray, der Timer läuft weiter
@@ -62,7 +64,7 @@ npm run tauri build
 
 Artefakte:
 
-- Installer: `src-tauri/target/release/bundle/nsis/Baumzeit_0.6.1_x64-setup.exe`
+- Installer: `src-tauri/target/release/bundle/nsis/Baumzeit_0.7.0_x64-setup.exe`
 - Portable: `src-tauri/target/release/baumzeit.exe`
 
 ## Daten

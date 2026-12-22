@@ -3,7 +3,8 @@ import { emit, listen } from '@tauri-apps/api/event';
 import {
   SPECIES, SPECIES_LIST, treeSVG, stageForMinutes, meadowStageForMinutes
 } from './trees.js';
-import { forestSceneHTML } from './forest.js';
+import { forestSceneHTML, updateLight } from './forest.js';
+import { lightAt } from './daylight.js';
 import { ForestEditor } from './forest-editor.js';
 import { normalizeSpot, resolveSpots } from './forest-layout.js';
 import {
@@ -20,6 +21,8 @@ const PAUSE_ICON = '<svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="tr
 const SUN_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.4v1.6M8 13v1.6M1.4 8h1.6M13 8h1.6M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M12.7 3.3l-1.1 1.1M4.4 11.6l-1.1 1.1"/></svg>';
 const MOON_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5 5.8 5.8 0 1 0 13.5 9.6Z"/></svg>';
 const LOCK_ICON = '<svg class="lock" viewBox="0 0 10 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1.6" y="5" width="6.8" height="5.6" rx="1.4"/><path d="M3.2 5V3.4a1.8 1.8 0 0 1 3.6 0V5"/></svg>';
+
+const LIGHT_INTERVAL = 5 * 60 * 1000;
 
 function uid() {
   try {
@@ -110,7 +113,10 @@ function defaultState() {
       closeToTray: true,
       miniAlwaysOnTop: true,
       species: 'eiche',
-      christmas: true
+      christmas: true,
+      daylight: true,
+      seasons: true,
+      wildlife: true
     },
     sessions: [],
     unlockedSpecies: ['eiche'],
@@ -161,6 +167,9 @@ export function normalizeState(raw) {
   s.miniAlwaysOnTop = s.miniAlwaysOnTop !== false;
   s.species = SPECIES[s.species] ? s.species : 'eiche';
   s.christmas = s.christmas !== false;
+  s.daylight = s.daylight !== false;
+  s.seasons = s.seasons !== false;
+  s.wildlife = s.wildlife !== false;
 
   const sessions = Array.isArray(raw.sessions)
     ? raw.sessions.map(normalizeSession).filter(Boolean)
@@ -459,6 +468,20 @@ export class App {
     on('waldDoneBtn', () => this.editor.stop());
   }
 
+  // Alle 5 Minuten wandert die Sonne weiter. Nur wenn eine neue Tagesphase beginnt
+  // (andere Tiere, Vögel schlafen), wird die Szene neu aufgebaut.
+  refreshLight(now) {
+    this.lastLightAt = now;
+    const date = new Date(now);
+    const busy = this.editor?.active || this.treeCardPinned;
+    if (lightAt(date).phase !== this.lastPhase && !busy) {
+      this.renderWald();
+      return;
+    }
+    const scene = this.$('waldDays')?.querySelector('.forest-scene');
+    if (scene) updateLight(scene, date);
+  }
+
   renderEditBar() {
     const editing = !!this.editor?.active;
     const editBtn = this.$('waldEditBtn');
@@ -562,6 +585,7 @@ export class App {
       this.lastWaldDay = dayKey;
       if (this.$('waldDays')) this.renderWald();
     }
+    if (this.state.settings.daylight && now - this.lastLightAt >= LIGHT_INTERVAL) this.refreshLight(now);
     const a = this.state.active;
     if (a) {
       if (a.pausedAt == null && this.elapsedMs(a, now) >= a.targetMs) {
@@ -782,12 +806,18 @@ export class App {
       const forest = forestSceneHTML(this.state.sessions, {
         date: new Date(),
         christmas: this.state.settings.christmas,
+        daylight: this.state.settings.daylight,
+        seasons: this.state.settings.seasons,
+        wildlife: this.state.settings.wildlife,
+        still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         streak: stats.streak,
         grow: this.growingTree(),
         edit: this.editor?.active ? { selected: this.editor.selected } : null
       });
       this.treeCardPinned = null; // Das Kärtchen verschwindet mit der alten Szene.
       this.lastWaldDay = localDayKey();
+      this.lastLightAt = Date.now();
+      this.lastPhase = lightAt(new Date()).phase;
       if (!groups.length) {
         host.innerHTML = forest;
       } else {
@@ -884,6 +914,10 @@ export class App {
     if (sound) sound.checked = s.sound;
     const christmas = this.$('christmasToggle');
     if (christmas) christmas.checked = s.christmas;
+    for (const name of ['daylight', 'seasons', 'wildlife']) {
+      const toggle = this.$(name + 'Toggle');
+      if (toggle) toggle.checked = s[name];
+    }
 
     document.querySelectorAll('#themeSeg .seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.set === s.theme);
@@ -1185,6 +1219,15 @@ export class App {
       this.save();
       if (sound.checked) playBell();
     });
+
+    for (const name of ['daylight', 'seasons', 'wildlife']) {
+      const toggle = this.$(name + 'Toggle');
+      if (toggle) toggle.addEventListener('change', () => {
+        this.state.settings[name] = toggle.checked;
+        this.save();
+        this.renderWald();
+      });
+    }
 
     const christmas = this.$('christmasToggle');
     if (christmas) christmas.addEventListener('change', () => {

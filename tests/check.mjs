@@ -9,6 +9,9 @@ import {
 } from '../src/trees.js';
 import { normalizeState } from '../src/app.js';
 import { christmasState, christmasTreeSVG, ornamentSlots, ORNAMENT_SLOTS } from '../src/christmas.js';
+import { seasonAt, treeSeason } from '../src/season.js';
+import { lightAt, sunTimes, litColor } from '../src/daylight.js';
+import { animalsFor, openSpot } from '../src/wildlife.js';
 import { layoutForest, moveTree, nearestSpot, spotCenter, resolveSpots, gridRange } from '../src/forest-layout.js';
 import { forestSceneHTML, WINTER_PALETTE, birdCountForStreak } from '../src/forest.js';
 
@@ -213,6 +216,80 @@ const growScene = forestSceneHTML([{ ...session(0, 25), id: 'neu"<x>' }], { date
 assert.ok(growScene.includes('class="bz-grow"><animateTransform'), 'Neuer Baum wächst');
 assert.ok(growScene.includes('data-tree="neu&quot;&lt;x&gt;"'), 'IDs werden maskiert');
 assert.ok(!summerScene.includes('class="bz-grow"'), 'Ohne neuen Baum keine Wachstumsanimation');
+
+// --- Jahreszeiten ---
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+assert.deepEqual([1, 2, 4, 5, 7, 8, 10, 11].map((m) => seasonAt(new Date(2026, m, 15))),
+  ['winter', 'spring', 'spring', 'summer', 'summer', 'autumn', 'autumn', 'winter']);
+const wechsel = (month, day) => new Set(Array.from({ length: 80 }, (_, i) => treeSeason(new Date(2026, month, day, 12), i + 1)));
+assert.deepEqual([...wechsel(8, 10)].sort(), ['autumn', 'summer'], 'Bäume wechseln gestaffelt');
+assert.deepEqual([...wechsel(8, 22)], ['autumn'], 'Nach drei Wochen haben alle gewechselt');
+assert.deepEqual([...wechsel(0, 3)], ['winter'], 'Jahreswechsel bleibt Winter');
+for (const { id } of SPECIES_LIST) {
+  for (const season of SEASONS) {
+    for (let stage = 0; stage <= 4; stage += 1) {
+      for (let seed = 1; seed <= 12; seed += 1) {
+        for (const snow of [false, true]) {
+          const out = treeSVG(id, stage, seed, '', snow, 4, season);
+          assert.ok(!/NaN|undefined/.test(out), `${id} ${season} ${stage}: gültige Werte`);
+          assert.ok(out.length <= 16 * 1024, `${id} ${season} ${stage}: höchstens 16 KB, ist ${out.length}`);
+          assert.ok((out.match(/<(path|ellipse|circle|g)\b/g) || []).length <= 40, `${id} ${season}: höchstens 40 Elemente`);
+        }
+      }
+    }
+  }
+}
+assert.ok(treeSVG('eiche', 4, 7, '', true, 0, 'winter').length < treeSVG('eiche', 4, 7, '', true, 0, 'autumn').length, 'Kahle Eiche hat kein Laub');
+assert.equal(treeSVG('kirsche', 4, 7), treeSVG('kirsche', 4, 7, '', false, 0, 'classic'), 'Ohne Jahreszeit bleibt der zeitlose Look');
+
+// --- Tageszeit ---
+const clock = (month, day, hour, minute = 0) => new Date(2026, month, day, hour, minute);
+assert.deepEqual([3, 8, 12, 16, 22].map((h) => lightAt(clock(11, 22, h)).phase), ['night', 'dawn', 'day', 'dusk', 'night'], 'Dezembertag');
+assert.deepEqual([3, 12, 19, 23].map((h) => lightAt(clock(5, 21, h)).phase), ['night', 'day', 'day', 'night'], 'Junitag');
+for (let d = 0; d < 365; d += 1) {
+  const { rise, set } = sunTimes(new Date(2026, 0, 1 + d, 12));
+  assert.ok(rise > 4 && rise < 9 && set > 16 && set < 22, 'Sonnenzeiten plausibel');
+  for (let h = 0; h < 24; h += 1) {
+    const light = lightAt(new Date(2026, 0, 1 + d, h, 59), d % 2 === 0);
+    assert.match(light.skyA + light.skyB + litColor('#ffffff', light), /^(#[0-9a-f]{6}){3}$/, 'Gültige Farben zu jeder Stunde');
+    if (light.phase === 'day') assert.ok(light.night === 0 && light.sun !== null, 'Tagsüber scheint die Sonne');
+  }
+}
+
+// --- Tiere und Wind ---
+assert.equal(animalsFor('spring', 'day').ground, 'hare');
+assert.equal(animalsFor('autumn', 'day').ground, 'squirrel');
+assert.equal(animalsFor('autumn', 'night').ground, 'hedgehog');
+assert.equal(animalsFor('winter', 'dawn').ground, 'robin');
+assert.deepEqual(animalsFor('summer', 'night'), { ground: null, butterflies: false, fireflies: true, owl: true });
+assert.equal(animalsFor('winter', 'day').butterflies, false);
+const lively = { daylight: true, seasons: true, wildlife: true };
+const grove = bigForest.slice(0, 26);
+const autumnDay = forestSceneHTML(grove, { ...lively, date: clock(9, 20, 12), streak: 10 });
+assert.ok(autumnDay.includes('data-animal="squirrel"') && autumnDay.includes('bz-drift') && autumnDay.includes('type="skewX"'), 'Herbsttag mit Tier, Laub und Wind');
+const summerNight = forestSceneHTML(grove, { ...lively, date: clock(6, 10, 23, 30), streak: 10 });
+assert.ok(summerNight.includes('data-animal="owl"') && summerNight.includes('bz-glow') && summerNight.includes('bz-moon'), 'Sommernacht mit Eule, Glühwürmchen und Mond');
+assert.ok(!summerNight.includes('class="bz-bird"'), 'Nachts schlafen die Vögel');
+const januaryDay = forestSceneHTML(grove, { ...lively, date: clock(0, 20, 12) });
+assert.ok(januaryDay.includes('forest-scene winter') && !januaryDay.includes('christmas-tree') && !januaryDay.includes('class="bz-flake"'), 'Januar: Schnee ohne Christbaum');
+const christmasEve = forestSceneHTML(grove, { ...lively, date: clock(11, 24, 18) });
+assert.ok(christmasEve.includes('christmas-tree') && christmasEve.includes('class="bz-flake"'), 'Heiligabend: Christbaum und Flocken bleiben');
+assert.ok(!/NaN|undefined/.test(autumnDay + summerNight + januaryDay + christmasEve), 'Gültige Werte in allen Szenen');
+const editing = forestSceneHTML(grove, { ...lively, date: clock(9, 20, 12), edit: { selected: null } });
+assert.ok(!editing.includes('bz-air') && !editing.includes('type="skewX"'), 'Beim Umpflanzen keine Tiere und kein Wind');
+assert.ok(!forestSceneHTML(bigForest, { ...lively, date: clock(9, 20, 12) }).includes('type="skewX"'), 'Große Wälder: Baumkronen stehen still');
+const calm = forestSceneHTML(grove, { ...lively, still: true, date: clock(9, 20, 12) });
+assert.ok(!calm.includes('<animate'), 'Ohne Animationen bewegt sich nichts');
+const allOff = forestSceneHTML(grove, { date: clock(9, 20, 12), daylight: false, seasons: false, wildlife: false });
+assert.ok(allOff.includes('var(--forest-sky-a)') && !allOff.includes('bzLight') && !allOff.includes('bz-air'), 'Alles aus: bisheriger Look');
+const openRnd = (() => { let i = 0; return () => ((i += 0.37) % 1); })();
+for (let i = 0; i < 50; i += 1) {
+  const area = { x: 0, w: 900, bottom: 400 };
+  const found = openSpot(openRnd, layoutForest(grove), area);
+  if (found) assert.ok(layoutForest(grove).every((t) => Math.hypot(t.x - found.x, t.y - found.y) > 12), 'Tiere stehen nie auf einem Baum');
+}
+const switches = normalizeState({ settings: { daylight: false, seasons: 'x' } }).settings;
+assert.deepEqual([switches.daylight, switches.seasons, switches.wildlife], [false, true, true], 'Schalter bleiben erhalten, Standard ist an');
 
 // --- Zustands-Normalisierung ---
 const normalized = normalizeState({
