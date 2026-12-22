@@ -137,6 +137,37 @@ assert.ok(meadow4.length > meadow2.length, 'Wiese Stufe 4 ist voller als Stufe 2
 assert.ok(!svg.includes('circle cx="24"'), 'Ohne Wiese keine Wiesenblüten');
 assert.equal(SPECIES_LIST.length, 6, 'Sechs Baumarten');
 
+// --- Baumarten-Optik ---
+const withoutColors = (s) => s.replace(/#[0-9a-f]{6}/gi, '');
+for (const { id } of SPECIES_LIST) {
+  assert.equal(treeSVG(id, 4, 7), treeSVG(id, 4, 7), id + ': gleicher Seed, gleiches Bild');
+  assert.notEqual(withoutColors(treeSVG(id, 4, 7)), withoutColors(treeSVG(id, 4, 8)), id + ': anderer Seed, andere Form');
+  for (let stage = 0; stage <= 4; stage += 1) {
+    for (const snow of [false, true]) {
+      for (let seed = 1; seed <= 25; seed += 1) {
+        const out = treeSVG(id, stage, seed, '', snow, 4);
+        const tag = `${id} Stufe ${stage} Seed ${seed}`;
+        assert.ok(!/NaN|undefined|Infinity/.test(out), tag + ': gültige Werte');
+        assert.ok(!/ id=|url\(|<filter/.test(out), tag + ': keine IDs, Verläufe oder Filter');
+        assert.ok(out.length <= 16 * 1024, tag + ': höchstens 16 KB, ist ' + out.length);
+        assert.ok((out.match(/<(path|ellipse|circle|g)\b/g) || []).length <= 40, tag + ': höchstens 40 Elemente');
+      }
+    }
+  }
+}
+assert.equal(new Set(SPECIES_LIST.map((s) => withoutColors(treeSVG(s.id, 4, 7)))).size, 6, 'Alle Arten haben eigene Formen');
+assert.equal(treeSVG('unbekannt', 4, 7), treeSVG('eiche', 4, 7), 'Unbekannte Art fällt auf Eiche zurück');
+assert.equal(treeSVG('ulme', 4, undefined), treeSVG('ulme', 4, undefined), 'Fehlender Seed bleibt stabil');
+assert.ok(treeSVG('eiche', 4, 7, '', false, 4).includes('bz-bloom'), 'Sommer: Blüten am Baum');
+assert.ok(!treeSVG('eiche', 4, 7, '', false, 1).includes('bz-bloom'), 'Wiese Stufe 1: nur Gras');
+assert.ok(!treeSVG('eiche', 4, 7, '', true, 4).includes('bz-bloom'), 'Winter: keine Blüten am Baum');
+const bigForest = Array.from({ length: 200 }, (_, i) => ({ ...session(0, 20 + i), species: SPECIES_LIST[i % 6].id, seed: i + 1 }));
+const summerScene = forestSceneHTML(bigForest, { date: new Date(2026, 5, 1) });
+const winterScene = forestSceneHTML(bigForest, { date: new Date(2026, 11, 24) });
+assert.ok(!/NaN|undefined/.test(summerScene + winterScene), 'Großer Wald: gültige Werte');
+assert.ok(summerScene.includes('bz-meadow') && summerScene.includes('bz-wildflowers'), 'Sommer: Wiese mit Blumen');
+assert.ok(winterScene.includes('bz-meadow') && !winterScene.includes('bz-wildflowers'), 'Winter: verschneite Wiese ohne Blumen');
+
 // --- Zustands-Normalisierung ---
 const normalized = normalizeState({
   version: 1,

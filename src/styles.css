@@ -27,10 +27,11 @@
   --forest-sky-b: #dbe8d7;
   --forest-hill-far: #c4d8bf;
   --forest-hill-near: #a9c4a3;
-  --forest-ground-a: #c9b999;
-  --forest-ground-b: #b9a784;
-  --forest-ground-shadow: #5a6b52;
+  --forest-ground-a: #b3cb8f;
+  --forest-ground-b: #85a864;
   --forest-bird: #33413a;
+  --forest-grass: #6f9653;
+  --forest-grass-light: #c3d89c;
 }
 html[data-theme="dark"] {
   --bg-grad-a: #1e2420;
@@ -57,10 +58,11 @@ html[data-theme="dark"] {
   --forest-sky-b: #202923;
   --forest-hill-far: #344338;
   --forest-hill-near: #3b4b3f;
-  --forest-ground-a: #4b4336;
-  --forest-ground-b: #3f382e;
-  --forest-ground-shadow: #1b211c;
+  --forest-ground-a: #40563c;
+  --forest-ground-b: #2c3f2b;
   --forest-bird: #a9c0ae;
+  --forest-grass: #587350;
+  --forest-grass-light: #708c62;
 }
 
 /* Weihnachtszeit: verschneite Waldansicht (gilt für die SVG-Farben in forest.js) */
@@ -71,8 +73,9 @@ html[data-theme="dark"] {
   --forest-hill-near: #c9dae7;
   --forest-ground-a: #f7fbfe;
   --forest-ground-b: #dfeaf3;
-  --forest-ground-shadow: #a7bccb;
   --forest-bird: #3a4a52;
+  --forest-grass: #b3a67e;
+  --forest-grass-light: #c9bf9c;
 }
 html[data-theme="dark"] .forest-scene.winter {
   --forest-sky-a: #17222c;
@@ -81,8 +84,9 @@ html[data-theme="dark"] .forest-scene.winter {
   --forest-hill-near: #2a3844;
   --forest-ground-a: #b9c7d3;
   --forest-ground-b: #94a5b4;
-  --forest-ground-shadow: #0e151c;
   --forest-bird: #a9c2cf;
+  --forest-grass: #7d7660;
+  --forest-grass-light: #908a74;
 }
 .forest-scene.winter .christmas-tree { filter: drop-shadow(0 6px 14px rgba(20, 40, 60, 0.18)); }
 

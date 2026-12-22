@@ -1,5 +1,23 @@
 # Release Notes – Baumzeit
 
+## v0.5.0 (22.12.2026) – Neue Optik für Bäume, Blumen und Wiese
+
+### Neu
+- **Eigene Wuchsform je Baumart:** Eiche, Birke, Tanne, Ahorn, Kirsche und Ulme unterscheiden sich in Krone, Stamm, Ästen und Laub – auch als Setzling.
+- **Jeder Baum ein Einzelstück:** Äste, Neigung, Umriss und Farbton variieren und bleiben für jeden Baum dauerhaft gleich.
+- **Echte Wiesenblumen:** Margerite, Mohn, Kornblume und Butterblume mit Blütenblättern, Stiel und Blatt.
+
+### Geändert
+- **Waldwiese:** Grüne Wiese mit Grasbüscheln und Blumen statt braunem Boden, in Hell- und Dunkelmodus.
+- **Winter:** Im Schnee stehen nur noch einzelne Halme, keine Blumen mehr.
+
+### Hinweis
+- Wachstumsstufen und gespeicherte Daten sind unverändert; bestehende Bäume erscheinen automatisch im neuen Look.
+
+### Artefakte
+- Installer: `Baumzeit_0.5.0_x64-setup.exe`
+- Portable: `Baumzeit-portable-0.5.0.exe`
+
 ## v0.4.0 (25.11.2026) – Streak-Toleranz, Lernzeit am Timer und Vögel
 
 ### Neu

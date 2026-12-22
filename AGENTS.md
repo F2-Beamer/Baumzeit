@@ -8,11 +8,12 @@
 - `npm run build` – Vite-Build nach `dist/`; `npm run tauri build` ruft ihn über `beforeBuildCommand` selbst auf.
 - `cd src-tauri; cargo check` – Rust prüfen. PowerShell wertet Cargo-Stderr teils als Fehler; Exitcode (`$LASTEXITCODE`) prüfen.
 - `node scripts/christmas-preview.mjs` – erzeugt `design/preview/*` aus `christmas.js`/`forest.js` neu.
+- `node scripts/tree-preview.mjs` – erzeugt `design/baumarten-preview.html` (alle Arten, Stufen, Wald, Winter) neu.
 
 ## Architektur
 - **Tauri 2 + Vanilla JS/Vite**, kein Framework/TypeScript. UI, Doku und Commit-Texte auf Deutsch.
 - **Einstieg:** `index.html` → `src/main.js` → `src/app.js` (`App`). Hauptfenster und Mini (`index.html?view=mini`) sind getrennte Webviews, beide in `src-tauri/tauri.conf.json` definiert.
-- **Frontend-Module:** `app.js` (Zustand, Timer, Rendering, Persistenz), `trees.js` (prozedurale Baum-SVGs), `forest.js` (Wald-Szene), `christmas.js` (Weihnachtszeit), `stats.js` (reine Statistik), `storage.js` (Tauri invoke bzw. `localStorage`-Fallback `baumzeit-state`), `sound.js` (Audio).
+- **Frontend-Module:** `app.js` (Zustand, Timer, Rendering, Persistenz), `trees.js` (Schnittstelle für Baum-SVGs, Wachstumsstufen), `tree-shapes.js` (Wuchsformen je Art), `meadow.js` (Gras und Blumen), `draw.js` (Zufall, Pfade, Farben), `forest.js` (Wald-Szene), `christmas.js` (Weihnachtszeit), `stats.js` (reine Statistik), `storage.js` (Tauri invoke bzw. `localStorage`-Fallback `baumzeit-state`), `sound.js` (Audio).
 - **Mini-Fenster** speichert nie selbst: Es erhält Snapshots per Tauri-Event `timer:snapshot` vom Hauptfenster und sendet `mini:action`/`mini:request` zurück.
 - **Rust-Backend:** `src-tauri/src/main.rs` → `baumzeit_lib::run()` in `src-tauri/src/lib.rs` (Persistenz, Tray, Fenster, Single-Instance, Autostart/Notification).
 - **v0.4.0:** `PLAN-V0.4.0.md` – Streak-Toleranz (5 von 7 Lerntagen), Lernzeit auf der Timer-Seite, Vogel-Bonus; umgesetzt in `stats.js`, `forest.js`, `app.js`.

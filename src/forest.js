@@ -2,6 +2,7 @@
 // Reine String-Erzeugung ohne DOM, damit App und Vorschau dieselbe Szene nutzen.
 
 import { treeSVG, stageForMinutes, meadowStageForMinutes, mulberry32 } from './trees.js';
+import { groundCover } from './meadow.js';
 import { christmasState, christmasTreeSVG } from './christmas.js';
 
 function esc(value) {
@@ -21,7 +22,8 @@ export const VAR_PALETTE = {
   hillNear: 'var(--forest-hill-near)',
   groundA: 'var(--forest-ground-a)',
   groundB: 'var(--forest-ground-b)',
-  groundShadow: 'var(--forest-ground-shadow)',
+  grass: 'var(--forest-grass)',
+  grassLight: 'var(--forest-grass-light)',
   bird: 'var(--forest-bird, #33413a)'
 };
 
@@ -33,7 +35,8 @@ export const WINTER_PALETTE = {
   hillNear: '#c9dae7',
   groundA: '#f7fbfe',
   groundB: '#dfeaf3',
-  groundShadow: '#a7bccb',
+  grass: '#b3a67e',
+  grassLight: '#c9bf9c',
   bird: '#3a4a52'
 };
 
@@ -274,6 +277,16 @@ export function forestSceneHTML(sessions, options = {}) {
       + '<ellipse cx="930" cy="' + (groundY + 3) + '" rx="230" ry="15" fill="#ffffff" opacity=".42"/>'
     : '';
 
+  // Die Wiese beginnt hinter dem hintersten Baum (y = groundY - 86).
+  const meadowTop = groundY - 96;
+  const meadowPath = 'M0 ' + (meadowTop + 4)
+    + ' C190 ' + (meadowTop - 12) + ' 330 ' + (meadowTop + 8) + ' 520 ' + (meadowTop - 2)
+    + ' S900 ' + (meadowTop - 12) + ' ' + W + ' ' + (meadowTop + 4)
+    + ' V' + H + ' H0 Z';
+  const cover = groundCover({
+    x: vbX, y: meadowTop, w: vbW, h: H - meadowTop, width: W, winter, palette
+  });
+
   const hills = `
     <defs>
       <linearGradient id="forestSky" x1="0" y1="0" x2="0" y2="1">
@@ -289,22 +302,21 @@ export function forestSceneHTML(sessions, options = {}) {
     <ellipse cx="180" cy="250" rx="260" ry="70" fill="${palette.hillFar}" opacity="0.55"/>
     <ellipse cx="720" cy="255" rx="280" ry="75" fill="${palette.hillFar}" opacity="0.5"/>
     <ellipse cx="450" cy="275" rx="360" ry="85" fill="${palette.hillNear}" opacity="0.45"/>
-    <rect x="${vbX}" y="${groundY}" width="${vbW}" height="${Math.max(0, vbY + vbH - groundY)}" fill="url(#forestGround)"/>
+    <path class="bz-meadow" d="${meadowPath}" fill="url(#forestGround)"/>
     ${snowBanks}
-    <ellipse cx="450" cy="${groundY + 10}" rx="520" ry="46" fill="${palette.groundShadow}" opacity="0.18"/>
+    ${cover}
   `;
 
-  const treeGroups = placed.map(({ s, scale, x, y, depth }) => {
+  const treeGroups = placed.map(({ s, scale, x, y }) => {
     const stage = stageForMinutes(s.minutes);
     const meadowStage = meadowStageForMinutes(s.minutes);
     const inner = treeSVG(s.species, stage, s.seed, '', winter, meadowStage)
       .replace(/^<svg[^>]*>/, '')
       .replace(/<\/svg>$/, '')
-      .replace(/<ellipse[^>]*cx="50"[^>]*cy="133"[^>]*\/>/, ''); // Bodenschatten des Einzelbaums entfernen
-    const alpha = 0.78 + depth * 0.22;
+      .replace(/<ellipse[^>]*cx="50"[^>]*cy="133"[^>]*\/>/, ''); // Bodenschatten durch flacheren ersetzen
     const tx = (x - 50 * scale).toFixed(1);
     const ty = (y - 132 * scale).toFixed(1);
-    return `<g transform="translate(${tx} ${ty}) scale(${scale.toFixed(3)})" opacity="${alpha.toFixed(2)}">${inner}</g>`;
+    return `<g transform="translate(${tx} ${ty}) scale(${scale.toFixed(3)})"><ellipse cx="51" cy="132.4" rx="${stage < 2 ? 9 : 22}" ry="3" fill="#1d2b20" opacity=".2"/>${inner}</g>`;
   }).join('');
 
   const xmasTip = xmasBox
