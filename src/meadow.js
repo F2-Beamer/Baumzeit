@@ -117,40 +117,54 @@ export function meadowSVG(stage, rnd, winter) {
     + front.fill('#86ae5f') + '</g>';
 }
 
-/** Grasbüschel und Blumen auf der Waldwiese; nur der sichtbare Ausschnitt wird gezeichnet. */
-export function groundCover({ x, y, w, h, width, winter, palette }) {
-  const rnd = mulberry32(5081);
+const TILE_W = 190;
+const TILE_H = 60;
+
+/**
+ * Grasbüschel und Blumen auf der Waldwiese im Ausschnitt (x, y, w, h); y ist der Horizont.
+ * Jede Kachel hat ihren eigenen Zufall, damit die Wiese beim Herauszoomen gleich bleibt.
+ */
+export function groundCover({ x, y, w, h, winter, palette }) {
   const dark = new Pen();
   const light = new Pen();
-  const flowers = [];
   const stems = new Pen();
-  const visible = (px) => px > x - 6 && px < x + w + 6;
-  const tufts = winter ? 26 : 230;
-  for (let i = 0; i < tufts; i += 1) {
-    const px = rnd() * width;
-    const depth = rnd();
-    const py = y + 8 + depth * (h - 8);
-    const size = 4 + depth * 6;
-    const local = mulberry32(i * 131 + 7);
-    if (visible(px)) tuft(i % 3 ? dark : light, local, px, py, size, 3);
-  }
-  if (!winter) {
-    for (let i = 0; i < 80; i += 1) {
+  const flowers = [];
+  const cols = [Math.floor(x / TILE_W), Math.floor((x + w) / TILE_W)];
+  const rows = [Math.floor(y / TILE_H), Math.floor((y + h) / TILE_H)];
+  const tiles = (cols[1] - cols[0] + 1) * (rows[1] - rows[0] + 1);
+  // In sehr großen Wäldern wird das Gras lichter, damit die Szene leicht bleibt.
+  const thin = Math.min(1, 45 / tiles);
+  const depthAt = (py) => Math.min(1, (py - y) / 160);
+  const inside = (px, py) => px > x - 6 && px < x + w + 6 && py > y + 8 && py < y + h + 6;
+
+  for (let row = rows[0]; row <= rows[1]; row += 1) {
+    for (let col = cols[0]; col <= cols[1]; col += 1) {
+      const rnd = mulberry32((col + 500) * 7919 + (row + 500) * 104729);
+      const spot = () => [(col + rnd()) * TILE_W, (row + rnd()) * TILE_H];
+      const tufts = Math.round((winter ? 2 : 14) * thin);
+      for (let i = 0; i < tufts; i += 1) {
+        const [px, py] = spot();
+        const local = mulberry32(Math.floor(rnd() * 1e6));
+        if (inside(px, py)) tuft(i % 3 ? dark : light, local, px, py, 4 + depthAt(py) * 6, 3);
+      }
+      if (winter || rnd() < 0.45) continue;
       // Blumen stehen in lockeren Gruppen statt gleichmäßig verteilt.
-      const patch = i % 16;
-      const spot = mulberry32(patch * 977 + 3);
-      const px = spot() * width + (rnd() - 0.5) * 70;
-      const depth = Math.min(1, Math.max(0.06, spot() + (rnd() - 0.5) * 0.25));
-      const py = y + 8 + depth * (h - 8);
-      const size = 0.55 + depth * 0.6;
-      const kind = rnd() < 0.7 ? patch % 4 : Math.floor(rnd() * 4);
-      if (!visible(px)) continue;
-      blade(stems, px, py, -Math.PI / 2, 6 * size, 0.5);
-      flowers.push({ x: px, y: py - 6 * size, r: 2.9 * size, kind });
+      const [gx, gy] = spot();
+      const mainKind = Math.floor(rnd() * 4);
+      for (let i = 0; i < 7; i += 1) {
+        const px = gx + (rnd() - 0.5) * 80;
+        const py = gy + (rnd() - 0.5) * 34;
+        const kind = rnd() < 0.7 ? mainKind : Math.floor(rnd() * 4);
+        if (!inside(px, py)) continue;
+        const size = 0.55 + depthAt(py) * 0.6;
+        blade(stems, px, py, -Math.PI / 2, 6 * size, 0.5);
+        flowers.push({ x: px, y: py - 6 * size, r: 2.9 * size, kind });
+      }
     }
   }
+
   return '<g class="bz-grass">' + dark.fill(palette.grass) + light.fill(palette.grassLight) + '</g>'
-    + (flowers.length
-      ? '<g class="bz-wildflowers">' + stems.fill(palette.grass) + blossoms(flowers, rnd) + '</g>'
-      : '');
+    + (winter
+      ? ''
+      : '<g class="bz-wildflowers">' + stems.fill(palette.grass) + blossoms(flowers, mulberry32(5081)) + '</g>');
 }

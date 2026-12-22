@@ -13,7 +13,7 @@
 ## Architektur
 - **Tauri 2 + Vanilla JS/Vite**, kein Framework/TypeScript. UI, Doku und Commit-Texte auf Deutsch.
 - **Einstieg:** `index.html` → `src/main.js` → `src/app.js` (`App`). Hauptfenster und Mini (`index.html?view=mini`) sind getrennte Webviews, beide in `src-tauri/tauri.conf.json` definiert.
-- **Frontend-Module:** `app.js` (Zustand, Timer, Rendering, Persistenz), `trees.js` (Schnittstelle für Baum-SVGs, Wachstumsstufen), `tree-shapes.js` (Wuchsformen je Art), `meadow.js` (Gras und Blumen), `draw.js` (Zufall, Pfade, Farben), `forest.js` (Wald-Szene), `christmas.js` (Weihnachtszeit), `stats.js` (reine Statistik), `storage.js` (Tauri invoke bzw. `localStorage`-Fallback `baumzeit-state`), `sound.js` (Audio).
+- **Frontend-Module:** `app.js` (Zustand, Timer, Rendering, Persistenz), `trees.js` (Schnittstelle für Baum-SVGs, Wachstumsstufen), `tree-shapes.js` (Wuchsformen je Art), `meadow.js` (Gras und Blumen), `draw.js` (Zufall, Pfade, Farben), `forest.js` (Wald-Szene), `forest-layout.js` (feste Baumplätze aus der Reihenfolge der Sessions), `christmas.js` (Weihnachtszeit), `stats.js` (reine Statistik), `storage.js` (Tauri invoke bzw. `localStorage`-Fallback `baumzeit-state`), `sound.js` (Audio).
 - **Mini-Fenster** speichert nie selbst: Es erhält Snapshots per Tauri-Event `timer:snapshot` vom Hauptfenster und sendet `mini:action`/`mini:request` zurück.
 - **Rust-Backend:** `src-tauri/src/main.rs` → `baumzeit_lib::run()` in `src-tauri/src/lib.rs` (Persistenz, Tray, Fenster, Single-Instance, Autostart/Notification).
 - **v0.4.0:** `PLAN-V0.4.0.md` – Streak-Toleranz (5 von 7 Lerntagen), Lernzeit auf der Timer-Seite, Vogel-Bonus; umgesetzt in `stats.js`, `forest.js`, `app.js`.

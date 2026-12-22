@@ -392,6 +392,84 @@ export class App {
     return hit ? `${hit.text}.` : '';
   }
 
+  // Der neueste Baum wächst einmal, sobald der Wald sichtbar ist.
+  growingTree() {
+    const fresh = this.freshTree;
+    if (!fresh || !this.$('panel-wald')?.classList.contains('active')) return null;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.freshTree = null;
+      return null;
+    }
+    if (fresh.shownAt === null) fresh.shownAt = Date.now();
+    const elapsed = Date.now() - fresh.shownAt;
+    if (elapsed < 1500) return { id: fresh.id, elapsed };
+    this.freshTree = null;
+    return null;
+  }
+
+  // Kärtchen am Baum: Überfahren zeigt es, ein Klick heftet es an.
+  bindTreeCard() {
+    const host = this.$('waldDays');
+    if (!host) return;
+    const treeAt = (event) => event.target.closest?.('.bz-tree') || null;
+    host.addEventListener('pointerover', (event) => {
+      if (!this.treeCardPinned) this.showTreeCard(treeAt(event));
+    });
+    host.addEventListener('pointerleave', () => {
+      if (!this.treeCardPinned) this.showTreeCard(null);
+    });
+    document.addEventListener('click', (event) => {
+      const tree = treeAt(event);
+      const same = tree && this.treeCardPinned === tree.dataset.tree;
+      this.treeCardPinned = tree && !same ? tree.dataset.tree : null;
+      this.showTreeCard(tree);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      this.treeCardPinned = null;
+      this.showTreeCard(null);
+    });
+  }
+
+  showTreeCard(tree) {
+    const host = this.$('waldDays');
+    if (!host) return;
+    host.querySelector('.tree-card')?.remove();
+    host.querySelector('.bz-tree.is-active')?.classList.remove('is-active');
+    const session = tree && this.state.sessions.find((s) => s.id === tree.dataset.tree);
+    const scene = tree && tree.closest('.forest-scene');
+    if (!session || !scene) return;
+
+    tree.classList.add('is-active');
+    const card = document.createElement('div');
+    card.className = 'tree-card';
+    const line = (tag, text) => {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      card.append(el);
+    };
+    line('strong', SPECIES_LIST.find((sp) => sp.id === session.species)?.name || 'Baum');
+    line('span', formatDateTimeDE(session.endedAt));
+    line('span', `${formatDurationDE(session.minutes)} gelernt`);
+    line('small', stageLabel(session.minutes));
+    scene.append(card);
+
+    // Über dem Baum; ist dort kein Platz, daneben. Immer innerhalb der Szene.
+    const box = scene.getBoundingClientRect();
+    const target = tree.getBoundingClientRect();
+    const gap = 8;
+    let left = target.left - box.left + (target.width - card.offsetWidth) / 2;
+    let top = target.top - box.top - card.offsetHeight - gap;
+    if (top < gap) {
+      const rightSide = target.right - box.left + gap;
+      const fits = rightSide + card.offsetWidth + gap <= box.width;
+      left = fits ? rightSide : target.left - box.left - card.offsetWidth - gap;
+      top = gap;
+    }
+    card.style.left = `${Math.max(gap, Math.min(box.width - card.offsetWidth - gap, left))}px`;
+    card.style.top = `${top}px`;
+  }
+
   plantTree({ minutes, species, seed, completed, startedAt, endedAt }) {
     this.state.sessions.push({
       id: uid(),
@@ -404,6 +482,7 @@ export class App {
       meadowStage: meadowStageForMinutes(minutes),
       completed
     });
+    this.freshTree = { id: this.state.sessions[this.state.sessions.length - 1].id, shownAt: null };
     this.syncUnlocks();
   }
 
@@ -653,8 +732,10 @@ export class App {
       const forest = forestSceneHTML(this.state.sessions, {
         date: new Date(),
         christmas: this.state.settings.christmas,
-        streak: stats.streak
+        streak: stats.streak,
+        grow: this.growingTree()
       });
+      this.treeCardPinned = null; // Das Kärtchen verschwindet mit der alten Szene.
       this.lastWaldDay = localDayKey();
       if (!groups.length) {
         host.innerHTML = forest;
@@ -935,6 +1016,7 @@ export class App {
   // ---------- Ereignisse ----------
 
   bindUI() {
+    this.bindTreeCard();
     document.querySelectorAll('.tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));

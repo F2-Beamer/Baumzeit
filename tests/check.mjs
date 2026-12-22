@@ -9,6 +9,7 @@ import {
 } from '../src/trees.js';
 import { normalizeState } from '../src/app.js';
 import { christmasState, christmasTreeSVG, ornamentSlots, ORNAMENT_SLOTS } from '../src/christmas.js';
+import { layoutForest } from '../src/forest-layout.js';
 import { forestSceneHTML, WINTER_PALETTE, birdCountForStreak } from '../src/forest.js';
 
 const now = new Date(2026, 10, 22, 12, 0, 0); // So 22. Nov 2026
@@ -167,6 +168,24 @@ const winterScene = forestSceneHTML(bigForest, { date: new Date(2026, 11, 24) })
 assert.ok(!/NaN|undefined/.test(summerScene + winterScene), 'Großer Wald: gültige Werte');
 assert.ok(summerScene.includes('bz-meadow') && summerScene.includes('bz-wildflowers'), 'Sommer: Wiese mit Blumen');
 assert.ok(winterScene.includes('bz-meadow') && !winterScene.includes('bz-wildflowers'), 'Winter: verschneite Wiese ohne Blumen');
+
+// --- Feste Plätze im Wald ---
+const fullLayout = layoutForest(bigForest);
+assert.equal(fullLayout.length, 200);
+for (const count of [1, 2, 26, 199]) {
+  assert.deepEqual(layoutForest(bigForest.slice(0, count)), fullLayout.slice(0, count), `Plätze bleiben fest (${count} Bäume)`);
+}
+layoutForest(bigForest.slice(0, 50));
+assert.deepEqual(layoutForest(bigForest), fullLayout, 'Schrittweises Wachsen ergibt dieselben Plätze');
+assert.equal(new Set(fullLayout.map((p) => `${p.x}|${p.y}`)).size, 200, 'Kein Platz doppelt');
+const twins = layoutForest(Array.from({ length: 30 }, () => ({ seed: 1, minutes: 60 })));
+assert.ok(twins.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)), 'Gleiche Seeds finden eigene Plätze');
+const treeTransforms = (scene) => scene.match(/data-tree="[^"]*" transform="[^"]*"/g).sort();
+assert.deepEqual(treeTransforms(summerScene), treeTransforms(winterScene), 'Winter verschiebt keine Bäume');
+const growScene = forestSceneHTML([{ ...session(0, 25), id: 'neu"<x>' }], { date: new Date(2026, 5, 1), grow: { id: 'neu"<x>', elapsed: 200 } });
+assert.ok(growScene.includes('class="bz-grow"><animateTransform'), 'Neuer Baum wächst');
+assert.ok(growScene.includes('data-tree="neu&quot;&lt;x&gt;"'), 'IDs werden maskiert');
+assert.ok(!summerScene.includes('class="bz-grow"'), 'Ohne neuen Baum keine Wachstumsanimation');
 
 // --- Zustands-Normalisierung ---
 const normalized = normalizeState({

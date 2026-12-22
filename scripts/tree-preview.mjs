@@ -45,6 +45,7 @@ const page = `<!DOCTYPE html>
 <h2>Umrisse ohne Farbe</h2>${outlines}
 <h2>Wald</h2>${forest(summer)}
 <h2>Wald mit einem Baum</h2>${forest(summer, sessions.slice(3, 4))}
+<h2>Wald mit 200 Bäumen</h2>${forest(summer, Array.from({ length: 200 }, (_, i) => ({ species: SPECIES_LIST[(i * 5) % 6].id, seed: 91 * (i + 3), minutes: 15 + (i * 37) % 60 })))}
 <h2>Wald im Winter</h2>${forest(new Date(2026, 11, 24))}
 <h2>Schnee</h2>${snow}
 <h2>Wiese</h2>${meadow}

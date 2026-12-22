@@ -2,6 +2,7 @@
 // Reine String-Erzeugung ohne DOM, damit App und Vorschau dieselbe Szene nutzen.
 
 import { treeSVG, stageForMinutes, meadowStageForMinutes, mulberry32 } from './trees.js';
+import { layoutForest, FOREST_CENTER } from './forest-layout.js';
 import { groundCover } from './meadow.js';
 import { christmasState, christmasTreeSVG } from './christmas.js';
 
@@ -79,21 +80,21 @@ function birdSVG(x, y, scale, color, index) {
     + '</g>';
 }
 
-function birdFlockHTML(vbX, vbY, vbW, vbH, count, color) {
+function birdFlockHTML(vbY, vbH, zoom, count, color) {
   const layout = BIRD_LAYOUT.slice(0, count);
   const birds = layout.map((b, i) => birdSVG(b.x, b.y, b.scale, color, i)).join('');
   return '<g transform="translate(0 ' + (vbY + vbH * 0.16).toFixed(1) + ')">'
-    + '<g class="bz-bird-flock">' + birds + '</g>'
+    + '<g class="bz-bird-flock"><g transform="scale(' + zoom.toFixed(2) + ')">' + birds + '</g></g>'
     + '</g>';
 }
 
-function flakeField(vbX, vbY, vbW) {
+function flakeField(vbX, vbY, vbW, zoom) {
   const rnd = mulberry32(20261224);
   let out = '';
   for (let i = 0; i < 30; i += 1) {
     const x = (vbX + rnd() * vbW).toFixed(1);
     const y = (vbY + rnd() * 60).toFixed(1);
-    const r = (1 + rnd() * 1.7).toFixed(2);
+    const r = ((1 + rnd() * 1.7) * zoom).toFixed(2);
     const dur = (9 + rnd() * 8).toFixed(1);
     const delay = (-rnd() * dur).toFixed(1);
     const op = (0.45 + rnd() * 0.4).toFixed(2);
@@ -103,10 +104,18 @@ function flakeField(vbX, vbY, vbW) {
   return out;
 }
 
+// Bewusst SMIL statt CSS: Eine CSS-Animation legt den Baum in eine eigene Ebene,
+// er läge dann beim Wachsen vor Bäumen, die eigentlich vor ihm stehen.
+function growAnimation(elapsed) {
+  return '<animateTransform attributeName="transform" type="scale" dur="1.5s" begin="' + -Math.round(elapsed) + 'ms"'
+    + ' values="0;1.04;1" keyTimes="0;.7;1" calcMode="spline" keySplines=".2 .7 .3 1;.4 0 .6 1"/>';
+}
+
 /**
  * Wald-Szene.
  * @param {Array} sessions gepflanzte Sessions
- * @param {{date?: Date|number|string, christmas?: boolean, palette?: object, streak?: number}} options
+ * @param {{date?: Date|number|string, christmas?: boolean, palette?: object, streak?: number, grow?: {id: string, elapsed: number}}} options
+ *   grow: frisch gepflanzter Baum, der noch wächst (elapsed in Millisekunden)
  */
 export function forestSceneHTML(sessions, options = {}) {
   const date = options.date === undefined ? new Date() : new Date(options.date);
@@ -120,108 +129,20 @@ export function forestSceneHTML(sessions, options = {}) {
     return '<div class="empty-state">Noch kein Baum gepflanzt.<br>Starte deine erste Session – der Wald wächst mit jeder Minute.</div>';
   }
 
-  const W = winter ? 1140 : 900;
-  const H = 380;
   const groundY = 318;
   const n = trees.length;
-  const forestRight = winter ? 860 : W;
-  const spreadX = Math.min(forestRight - 180, Math.max(140, Math.sqrt(n) * 62));
-  const spreadY = Math.min(78, Math.max(34, Math.sqrt(n) * 11));
-  const centerX = 450;
-  const centerY = groundY - 34;
-
-  // Zufällig, aber als zusammenhängender Wald-Hain.
-  const placed = trees.map((s, i) => {
-    const rnd = mulberry32((Number(s.seed) || i + 1) * 977 + i * 37);
-    const minutes = Math.max(1, Number(s.minutes) || 1);
-    const angle = rnd() * Math.PI * 2;
-    const radius = Math.sqrt(rnd()); // gleichmäßiger in der Fläche
-    const x = Math.min(forestRight - 55, Math.max(55, centerX + Math.cos(angle) * radius * (spreadX / 2)));
-    const y = Math.min(groundY + 18, Math.max(groundY - 86, centerY + Math.sin(angle) * radius * spreadY));
-    const depth = Math.min(1, Math.max(0, (y - (groundY - 86)) / 104));
-    const scaleBase = 0.60 + (Math.min(60, minutes) / 60) * 0.72;
-    const scale = scaleBase * (0.90 + depth * 0.16);
-    return { s, minutes, scale, x, y, depth };
-  });
-
-  // Mindestabstand erzwingen, damit Bäume nicht ineinander stehen und
-  // keine Bäume direkt hintereinander (gleiche Sichtlinie) stehen.
-  const boundMinX = 55;
-  const boundMaxX = forestRight - 55;
-  const boundMinY = groundY - 86;
-  const boundMaxY = groundY + 18;
-  for (let iter = 0; iter < 14; iter += 1) {
-    for (let i = 0; i < placed.length; i += 1) {
-      for (let j = i + 1; j < placed.length; j += 1) {
-        const a = placed[i];
-        const b = placed[j];
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        const avgScale = (a.scale + b.scale) / 2;
-        const needX = 36 * avgScale;
-        const needY = 17 * avgScale;
-        const behindX = 27 * avgScale;
-        const nx = dx / needX;
-        const ny = dy / needY;
-        const dist = Math.sqrt(nx * nx + ny * ny);
-
-        if (dist < 1) {
-          let ox = nx;
-          let oy = ny;
-          let od = dist;
-          if (od < 0.0001) {
-            // Deterministischer Fallback, wenn zwei Bäume exakt übereinander liegen.
-            const jitter = mulberry32((i + 1) * 9173 + (j + 1) * 1013);
-            const ang = jitter() * Math.PI * 2;
-            ox = Math.cos(ang);
-            oy = Math.sin(ang);
-            od = 1;
-          }
-          const push = (1 - Math.min(od, 0.999)) * 0.5;
-          const px = (ox / od) * push * needX;
-          const py = (oy / od) * push * needY;
-          a.x -= px;
-          a.y -= py;
-          b.x += px;
-          b.y += py;
-        }
-
-        // Nie direkt hintereinander: auch bei großem Tiefenabstand muss ein
-        // horizontaler Versatz bleiben, damit beide Bäume sichtbar sind.
-        const dxAfter = b.x - a.x;
-        if (Math.abs(dxAfter) < behindX) {
-          const dir = dxAfter === 0 ? ((i + j) % 2 === 0 ? 1 : -1) : (dxAfter < 0 ? -1 : 1);
-          const pushX = (behindX - Math.abs(dxAfter)) * 0.5;
-          a.x -= dir * pushX;
-          b.x += dir * pushX;
-        }
-      }
-    }
-
-    for (const p of placed) {
-      p.x = Math.min(boundMaxX, Math.max(boundMinX, p.x));
-      p.y = Math.min(boundMaxY, Math.max(boundMinY, p.y));
-      p.depth = Math.min(1, Math.max(0, (p.y - boundMinY) / (boundMaxY - boundMinY)));
-      const scaleBase = 0.60 + (Math.min(60, p.minutes) / 60) * 0.72;
-      p.scale = scaleBase * (0.90 + p.depth * 0.16);
-    }
-  }
-
-  placed.sort((a, b) => a.y - b.y || a.x - b.x);
+  const spots = layoutForest(trees);
+  const placed = trees
+    .map((s, i) => ({ s, ...spots[i] }))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
 
   // Christbaum rechts neben dem Hain, deutlich größer als die Waldbäume.
-  const xmasScale = 1;
   const xmasBaseY = groundY + 12;
-  let forestEdge = 0;
-  for (const p of placed) forestEdge = Math.max(forestEdge, p.x + 55 * p.scale);
-  const xmasX = winter
-    ? (placed.length ? Math.min(W - 125, Math.max(forestRight - 125, forestEdge + 150)) : W / 2)
-    : 0;
-  const xmasBox = winter
-    ? { x: xmasX - 100 * xmasScale, y: xmasBaseY - 300 * xmasScale, w: 200 * xmasScale, h: 300 * xmasScale }
-    : null;
+  const forestEdge = placed.reduce((edge, p) => Math.max(edge, p.x + 55 * p.scale), 0);
+  const xmasX = placed.length ? Math.max(735, forestEdge + 150) : FOREST_CENTER.x;
+  const xmasBox = winter ? { x: xmasX - 100, y: xmasBaseY - 300, w: 200, h: 300 } : null;
 
-  // ViewBox auf vorhandene Bäume zoomen (mit Rand), damit der Wald die Fläche füllt.
+  // Ausschnitt auf vorhandene Bäume zoomen (mit Rand), damit der Wald die Fläche füllt.
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   const include = (x, y, w, h) => {
     minX = Math.min(minX, x);
@@ -233,59 +154,43 @@ export function forestSceneHTML(sessions, options = {}) {
     include(p.x - 50 * p.scale, p.y - 132 * p.scale, 100 * p.scale, 136 * p.scale);
   }
   if (xmasBox) include(xmasBox.x, xmasBox.y, xmasBox.w, xmasBox.h);
-  if (!Number.isFinite(minX)) {
-    minX = 0; minY = 0; maxX = W; maxY = H;
-  }
 
-  const padX = 44;
-  const padTop = 36;
-  const padBottom = 48;
-  minX = Math.max(0, minX - padX);
-  minY = Math.max(0, minY - padTop);
-  maxX = Math.min(W, maxX + padX);
-  maxY = Math.min(H, Math.max(groundY + 28, maxY + padBottom));
-  let vbW = Math.max(220, maxX - minX);
-  let vbH = Math.max(160, maxY - minY);
-  // Mindest-Seitenverhältnis beibehalten, damit es nicht zu extrem wird.
-  const targetAspect = W / H;
-  const aspect = vbW / vbH;
-  if (aspect > targetAspect * 1.35) {
-    const newH = vbW / (targetAspect * 1.35);
-    minY = Math.max(0, minY - (newH - vbH) / 2);
-    vbH = newH;
-  } else if (aspect < targetAspect * 0.65) {
-    const newW = vbH * (targetAspect * 0.65);
-    minX = Math.max(0, minX - (newW - vbW) / 2);
-    vbW = newW;
+  minX -= 44;
+  maxX += 44;
+  minY -= 36;
+  maxY = Math.max(groundY + 28, maxY + 34);
+  // Seitenverhältnis begrenzen: breite Wälder bekommen mehr Himmel, schmale mehr Wiese daneben.
+  const minAspect = placed.length ? 1.54 : 2.6;
+  const maxAspect = 3;
+  if ((maxX - minX) / (maxY - minY) > maxAspect) {
+    minY = maxY - (maxX - minX) / maxAspect;
+  } else if ((maxX - minX) / (maxY - minY) < minAspect) {
+    const extra = (maxY - minY) * minAspect - (maxX - minX);
+    minX -= extra / 2;
+    maxX += extra / 2;
   }
-  if (minX + vbW > W) minX = Math.max(0, W - vbW);
-  if (minY + vbH > H) minY = Math.max(0, H - vbH);
-  let vbX = Math.round(minX);
+  const vbX = Math.round(minX);
   const vbY = Math.round(minY);
-  vbW = Math.round(Math.min(W - vbX, vbW));
-  vbH = Math.round(Math.min(H - vbY, vbH));
+  const vbW = Math.round(maxX - minX);
+  const vbH = Math.round(maxY - minY);
+  const right = vbX + vbW;
+  const bottom = vbY + vbH;
+  // Schneeflocken und Vögel wachsen mit dem Ausschnitt, sonst verschwinden sie im großen Wald.
+  const zoom = Math.max(1, vbW / 900);
 
-  // Leerer Wald: breite Bühne um den Christbaum, damit die Szene nicht hochkant wird.
-  if (!placed.length) {
-    vbW = Math.min(W, 900);
-    vbX = Math.round(Math.min(Math.max(0, xmasX - vbW / 2), W - vbW));
-  }
-
+  const bank = (at, y, rx, ry, opacity) => '<ellipse cx="' + Math.round(vbX + vbW * at) + '" cy="' + y
+    + '" rx="' + Math.round(vbW * rx) + '" ry="' + ry + '" fill="#ffffff" opacity="' + opacity + '"/>';
   const snowBanks = winter
-    ? '<ellipse cx="200" cy="' + (groundY + 2) + '" rx="250" ry="15" fill="#ffffff" opacity=".45"/>'
-      + '<ellipse cx="560" cy="' + (groundY + 5) + '" rx="280" ry="17" fill="#ffffff" opacity=".38"/>'
-      + '<ellipse cx="930" cy="' + (groundY + 3) + '" rx="230" ry="15" fill="#ffffff" opacity=".42"/>'
+    ? bank(0.17, groundY + 2, 0.22, 15, '.45') + bank(0.5, groundY + 5, 0.25, 17, '.38') + bank(0.82, groundY + 3, 0.2, 15, '.42')
     : '';
 
-  // Die Wiese beginnt hinter dem hintersten Baum (y = groundY - 86).
-  const meadowTop = groundY - 96;
-  const meadowPath = 'M0 ' + (meadowTop + 4)
-    + ' C190 ' + (meadowTop - 12) + ' 330 ' + (meadowTop + 8) + ' 520 ' + (meadowTop - 2)
-    + ' S900 ' + (meadowTop - 12) + ' ' + W + ' ' + (meadowTop + 4)
-    + ' V' + H + ' H0 Z';
-  const cover = groundCover({
-    x: vbX, y: meadowTop, w: vbW, h: H - meadowTop, width: W, winter, palette
-  });
+  // Die Wiese beginnt immer hinter dem hintersten Baum.
+  const horizon = Math.round(Math.min(222, ...placed.slice(0, 1).map((p) => p.y - 14)));
+  const at = (t) => Math.round(vbX + vbW * t);
+  const meadowPath = `M${vbX} ${horizon + 4} C${at(0.17)} ${horizon - 12} ${at(0.29)} ${horizon + 8} ${at(0.46)} ${horizon - 2}`
+    + ` S${at(0.79)} ${horizon - 12} ${right} ${horizon + 4} V${bottom} H${vbX} Z`;
+  const hill = (t, rx, ry, color, opacity) => `<ellipse cx="${at(t)}" cy="${horizon + 30}" rx="${Math.round(vbW * rx)}" ry="${Math.round(ry * zoom)}" fill="${color}" opacity="${opacity}"/>`;
+  const cover = groundCover({ x: vbX, y: horizon, w: vbW, h: bottom - horizon, winter, palette });
 
   const hills = `
     <defs>
@@ -299,9 +204,9 @@ export function forestSceneHTML(sessions, options = {}) {
       </linearGradient>
     </defs>
     <rect x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" fill="url(#forestSky)"/>
-    <ellipse cx="180" cy="250" rx="260" ry="70" fill="${palette.hillFar}" opacity="0.55"/>
-    <ellipse cx="720" cy="255" rx="280" ry="75" fill="${palette.hillFar}" opacity="0.5"/>
-    <ellipse cx="450" cy="275" rx="360" ry="85" fill="${palette.hillNear}" opacity="0.45"/>
+    ${hill(0.2, 0.29, 72, palette.hillFar, 0.55)}
+    ${hill(0.8, 0.31, 77, palette.hillFar, 0.5)}
+    ${hill(0.5, 0.4, 62, palette.hillNear, 0.45)}
     <path class="bz-meadow" d="${meadowPath}" fill="url(#forestGround)"/>
     ${snowBanks}
     ${cover}
@@ -314,9 +219,13 @@ export function forestSceneHTML(sessions, options = {}) {
       .replace(/^<svg[^>]*>/, '')
       .replace(/<\/svg>$/, '')
       .replace(/<ellipse[^>]*cx="50"[^>]*cy="133"[^>]*\/>/, ''); // Bodenschatten durch flacheren ersetzen
-    const tx = (x - 50 * scale).toFixed(1);
-    const ty = (y - 132 * scale).toFixed(1);
-    return `<g transform="translate(${tx} ${ty}) scale(${scale.toFixed(3)})"><ellipse cx="51" cy="132.4" rx="${stage < 2 ? 9 : 22}" ry="3" fill="#1d2b20" opacity=".2"/>${inner}</g>`;
+    const growing = options.grow && options.grow.id === s.id;
+    const shadow = `<ellipse cx="51" cy="132.4" rx="${stage < 2 ? 9 : 22}" ry="3" fill="#1d2b20" opacity=".2"/>`;
+    // Nullpunkt ist der Stammfuß, damit der Baum von dort aus wachsen kann.
+    return `<g class="bz-tree" data-tree="${esc(s.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})">`
+      + (growing ? '<g class="bz-grow">' + growAnimation(options.grow.elapsed) : '')
+      + `<g transform="translate(-50 -132)">${shadow}${inner}</g>`
+      + (growing ? '</g>' : '') + '</g>';
   }).join('');
 
   const xmasTip = xmasBox
@@ -327,7 +236,7 @@ export function forestSceneHTML(sessions, options = {}) {
     : '';
 
   const xmasTree = xmasBox
-    ? '<g class="christmas-tree" transform="translate(' + xmasBox.x.toFixed(1) + ' ' + xmasBox.y.toFixed(1) + ') scale(' + xmasScale + ')">'
+    ? '<g class="christmas-tree" transform="translate(' + xmasBox.x.toFixed(1) + ' ' + xmasBox.y.toFixed(1) + ') scale(1)">'
       + '<title>' + esc(xmasTip) + '</title>'
       + christmasTreeSVG({ ornaments: xmas.ornaments, star: xmas.star })
         .replace(/^<svg[^>]*>/, '')
@@ -335,9 +244,9 @@ export function forestSceneHTML(sessions, options = {}) {
       + '</g>'
     : '';
 
-  const birds = birdCount ? birdFlockHTML(vbX, vbY, vbW, vbH, birdCount, palette.bird || '#33413a') : '';
-  const birdFlyFrom = Math.round(vbX - 80);
-  const birdFlyTo = Math.round(vbX + vbW + 80);
+  const birds = birdCount ? birdFlockHTML(vbY, vbH, zoom, birdCount, palette.bird || '#33413a') : '';
+  const birdFlyFrom = Math.round(vbX - 150 * zoom);
+  const birdFlyTo = Math.round(right + 80);
   const birdStill = Math.round(vbX + vbW * 0.28);
   const birdLabel = birdCount ? ` und ${birdCount} Vögeln` : '';
   const label = winter
@@ -348,7 +257,7 @@ export function forestSceneHTML(sessions, options = {}) {
     <svg viewBox="${vbX} ${vbY} ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <style>
         .bz-flake{animation-name:bzFall;animation-timing-function:linear;animation-iteration-count:infinite}
-        @keyframes bzFall{0%{transform:translateY(-40px);opacity:0}12%{opacity:.9}88%{opacity:.9}100%{transform:translateY(360px);opacity:0}}
+        @keyframes bzFall{0%{transform:translateY(-40px);opacity:0}12%{opacity:.9}88%{opacity:.9}100%{transform:translateY(${vbH}px);opacity:0}}
         .bz-bird-flock{animation:bzBirdsFly 34s linear infinite;animation-delay:-8s;opacity:0}
         @keyframes bzBirdsFly{0%{transform:translateX(${birdFlyFrom}px);opacity:0}8%{opacity:.82}88%{opacity:.82}100%{transform:translateX(${birdFlyTo}px);opacity:0}}
         .bz-wing{transform-box:fill-box}
@@ -368,7 +277,7 @@ export function forestSceneHTML(sessions, options = {}) {
       ${birds}
       ${treeGroups}
       ${xmasTree}
-      ${winter ? flakeField(vbX, vbY, vbW) : ''}
+      ${winter ? flakeField(vbX, vbY, vbW, zoom) : ''}
     </svg>
   </div>`;
 

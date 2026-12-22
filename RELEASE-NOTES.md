@@ -1,5 +1,20 @@
 # Release Notes – Baumzeit
 
+## v0.6.0 (22.12.2026) – Dein Wald als Tagebuch
+
+### Neu
+- **Feste Plätze:** Jeder Baum behält seinen Platz. Der Wald wächst nach außen, die Ansicht zoomt passend heraus.
+- **Info je Baum:** Beim Überfahren zeigt ein Kärtchen Art, Datum, Uhrzeit und Lernzeit. Ein Klick heftet es an, Esc oder ein Klick daneben schließt es.
+- **Neuer Baum:** Nach einer Session wächst der neue Baum sichtbar aus dem Boden.
+
+### Hinweis
+- Bestehende Bäume ordnen sich beim Umstieg einmalig neu an. Gespeicherte Daten bleiben unverändert.
+- Bei ausgeschalteten Windows-Animationen erscheint der neue Baum sofort.
+
+### Artefakte
+- Installer: `Baumzeit_0.6.0_x64-setup.exe`
+- Portable: `Baumzeit-portable-0.6.0.exe`
+
 ## v0.5.1 (22.12.2026) – Vögel schon ab 5 Lerntagen
 
 ### Geändert

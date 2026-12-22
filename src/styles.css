@@ -365,6 +365,7 @@ input, select { font: inherit; }
 }
 
 .forest-scene {
+  position: relative;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -377,6 +378,24 @@ input, select { font: inherit; }
   height: auto;
   min-height: 280px;
 }
+.bz-tree { cursor: pointer; }
+.bz-tree:hover, .bz-tree.is-active { filter: brightness(1.1) saturate(1.08); }
+.tree-card {
+  position: absolute;
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow);
+  color: var(--text-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tree-card strong { color: var(--text); font-size: 13px; }
+.tree-card small { color: var(--muted); font-size: 11px; }
 .wald-history { margin-top: 4px; }
 .wald-history-days {
   display: grid;
