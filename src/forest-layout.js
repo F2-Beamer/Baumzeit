@@ -124,11 +124,58 @@ function findSpot(session, index, grid, taken, firstStep) {
   }
 }
 
+// ---------- Bank und Teich: Gegenstände auf dem Raster ----------
+
+const THING_FIELDS = { bank: 1, teich: 2 }; // belegte Felder nebeneinander
+const THING_START = { bank: -110, teich: 90 }; // Wunschplatz neben der Mitte
+const COVER_DEPTH = 115; // So weit davor verdeckt eine Baumkrone den Gegenstand.
+
+/** Alle Gegenstände, die ein Feld brauchen; ids sind erreichte Belohnungen. */
+export function thingsOnGrid(ids, spots = {}) {
+  return ids.filter((id) => THING_FIELDS[id]).map((id) => ({ id, spot: normalizeSpot(spots[id]) }));
+}
+
+/** Felder, die ein Gegenstand belegt. */
+export function thingFields({ id, spot }) {
+  return Array.from({ length: THING_FIELDS[id] }, (_, i) => ({ c: spot.c + i, r: spot.r }));
+}
+
+/** Mitte und halbe Breite eines Gegenstands in Szenen-Koordinaten. */
+export function thingBox(thing) {
+  const { x, y } = spotCenter(thing.spot);
+  const extra = (THING_FIELDS[thing.id] - 1) * FIELD_W / 2;
+  return { x: x + extra, y, half: 24 + extra };
+}
+
+const hides = (tree, box) => tree.y > box.y && tree.y < box.y + COVER_DEPTH && Math.abs(tree.x - box.x) < box.half + 26;
+
+// Vorn, nahe am Wunschplatz und nicht hinter einem Baum. In der Reihe vor dem Wald ist immer Platz.
+function findThingSpot(id, treeSpots, taken) {
+  const trees = treeSpots.map(spotCenter);
+  const { cols, rows } = gridRange(treeSpots);
+  const front = rows[1] - 1;
+  let best = null;
+  for (let r = rows[0]; r <= front; r += 1) {
+    for (let c = cols[0]; c <= cols[1]; c += 1) {
+      const thing = { id, spot: { c, r } };
+      if (thingFields(thing).some((f) => taken.has(spotKey(f)))) continue;
+      const box = thingBox(thing);
+      if (trees.some((t) => hides(t, box))) continue;
+      // Lieber etwas weiter weg als direkt vor einem Stamm oder Schild.
+      const crowded = trees.some((t) => box.y - t.y >= 0 && box.y - t.y < 40 && Math.abs(t.x - box.x) < box.half + 22);
+      const cost = Math.abs(box.x - FOREST_CENTER.x - THING_START[id]) + (front - r) * 25 + (crowded ? 90 : 0);
+      if (!best || cost < best.cost) best = { cost, spot: thing.spot };
+    }
+  }
+  return best.spot;
+}
+
 /**
- * Felder aller Sessions in deren Reihenfolge. Gültige, freie Felder bleiben;
- * fehlende oder doppelte werden automatisch vergeben. Verändert nichts.
+ * Felder aller Sessions (in deren Reihenfolge) und Gegenstände. Gültige, freie Felder
+ * bleiben, Bäume haben dabei Vorrang; fehlende oder doppelte werden automatisch
+ * vergeben. Neue Bäume wachsen nie auf oder direkt vor einem Gegenstand. Verändert nichts.
  */
-export function resolveSpots(sessions) {
+export function resolveForest(sessions, things = []) {
   const taken = new Set();
   const grid = new Map();
   const occupy = (session, spot) => {
@@ -138,37 +185,80 @@ export function resolveSpots(sessions) {
     if (!grid.has(cell)) grid.set(cell, []);
     grid.get(cell).push({ x, y, scale: scaleAt(treeSize(session), y) });
   };
-  const spots = sessions.map((session) => {
+  const kept = sessions.map((session) => {
     const spot = normalizeSpot(session.spot);
     if (!spot || taken.has(spotKey(spot))) return null;
     occupy(session, spot);
     return spot;
   });
+  const occupied = new Set(taken); // nur wirklich belegte Felder
+  const claim = (thing) => {
+    thingFields(thing).forEach((f) => { taken.add(spotKey(f)); occupied.add(spotKey(f)); });
+    return thing.spot;
+  };
+  const placed = things.map((thing) => {
+    if (!thing.spot || thingFields(thing).some((f) => occupied.has(spotKey(f)))) return null;
+    claim(thing);
+    const box = thingBox(thing);
+    for (let r = thing.spot.r + 1; r <= thing.spot.r + 4; r += 1) {
+      for (let c = thing.spot.c - 2; c <= thing.spot.c + 3; c += 1) {
+        if (hides(spotCenter({ c, r }), box)) taken.add(spotKey({ c, r }));
+      }
+    }
+    return thing.spot;
+  });
   // Beim kompletten Neuanordnen ist die Mitte schnell voll und wird übersprungen.
-  const skip = spots.every((spot) => !spot) ? INNER_SKIP : 0;
-  return spots.map((spot, i) => {
+  const skip = kept.every((spot) => !spot) ? INNER_SKIP : 0;
+  const spots = kept.map((spot, i) => {
     if (spot) return spot;
     const found = findSpot(sessions[i], i, grid, taken, i * skip);
     occupy(sessions[i], found);
+    occupied.add(spotKey(found));
     return found;
   });
+  return {
+    spots,
+    things: things.map((thing, i) => ({
+      id: thing.id,
+      spot: placed[i] || claim({ id: thing.id, spot: findThingSpot(thing.id, spots, occupied) })
+    }))
+  };
+}
+
+/** Nur die Baumfelder, siehe resolveForest(). */
+export function resolveSpots(sessions, things) {
+  return resolveForest(sessions, things).spots;
 }
 
 /** Position und Größe {spot, x, y, scale} in der Reihenfolge der Sessions. */
-export function layoutForest(sessions) {
-  return resolveSpots(sessions).map((spot, i) => {
+export function layoutForest(sessions, spots = resolveSpots(sessions)) {
+  return spots.map((spot, i) => {
     const { x, y } = spotCenter(spot);
     return { spot, x, y, scale: scaleAt(treeSize(sessions[i]), y) };
   });
 }
 
-/** Setzt einen Baum um; ein belegtes Feld wird getauscht. Liefert false, wenn sich nichts ändert. */
-export function moveTree(sessions, id, target) {
+/**
+ * Setzt einen Baum um; ein Feld mit Baum wird getauscht.
+ * Liefert false, wenn sich nichts ändert, und 'belegt', wenn dort ein Gegenstand steht.
+ */
+export function moveTree(sessions, id, target, things = []) {
   const spot = normalizeSpot(target);
   const tree = sessions.find((s) => s.id === id);
   if (!spot || !tree || spotKey(tree.spot) === spotKey(spot)) return false;
+  if (things.some((t) => thingFields(t).some((f) => spotKey(f) === spotKey(spot)))) return 'belegt';
   const other = sessions.find((s) => s !== tree && spotKey(s.spot) === spotKey(spot));
   if (other) other.spot = tree.spot;
   tree.spot = spot;
   return true;
+}
+
+/** Prüft ein neues Feld für einen Gegenstand: true, false (unverändert) oder 'belegt'. */
+export function canPlaceThing(sessions, things, id, target) {
+  const spot = normalizeSpot(target);
+  const thing = things.find((t) => t.id === id);
+  if (!spot || !thing || spotKey(thing.spot) === spotKey(spot)) return false;
+  const taken = new Set(sessions.map((s) => spotKey(s.spot)));
+  things.filter((t) => t !== thing).forEach((t) => thingFields(t).forEach((f) => taken.add(spotKey(f))));
+  return thingFields({ id, spot }).some((f) => taken.has(spotKey(f))) ? 'belegt' : true;
 }

@@ -1,17 +1,23 @@
-// Umpflanzen: Bäume im Wald per Ziehen oder Anklicken auf ein anderes Feld setzen.
+// Umpflanzen: Bäume, Bank und Teich im Wald per Ziehen oder Anklicken auf ein anderes Feld setzen.
 
-import { moveTree, nearestSpot, resolveSpots, spotCenter } from './forest-layout.js';
+import {
+  moveTree, canPlaceThing, nearestSpot, resolveForest, spotCenter, thingBox
+} from './forest-layout.js';
 
 const DRAG_START = 5; // Pixel, ab denen aus einem Klick ein Ziehen wird
 
 export class ForestEditor {
   /**
-   * @param {{host: Element, sessions: () => Array, render: () => void, save: () => void}} options
+   * @param {{host: Element, sessions: () => Array, things: () => Array, landscape: () => {spots: object},
+   *   settle: () => void, render: () => void, save: () => void}} options
+   *   things: Bank und Teich mit Feld; ihre Auswahl heißt '@bank' und '@teich'
+   *   settle: löst doppelt belegte Felder auf
    */
-  constructor({ host, sessions, render, save }) {
-    Object.assign(this, { host, sessions, render, save });
+  constructor({ host, sessions, things, landscape, settle, render, save }) {
+    Object.assign(this, { host, sessions, things, landscape, settle, render, save });
     this.active = false;
     this.selected = null;
+    this.refused = false;
     this.drag = null;
     this.history = [];
     host.addEventListener('pointerdown', (event) => this.onDown(event));
@@ -24,6 +30,7 @@ export class ForestEditor {
 
   start() {
     this.active = true;
+    this.refused = false;
     this.selected = null;
     this.history = [];
     this.render();
@@ -46,6 +53,7 @@ export class ForestEditor {
   }
 
   select(id) {
+    this.refused = false;
     this.selected = id;
     this.render();
   }
@@ -53,7 +61,10 @@ export class ForestEditor {
   undo() {
     const before = this.history.pop();
     if (!before) return;
-    this.sessions().forEach((s) => { if (before.has(s.id)) s.spot = before.get(s.id); });
+    this.sessions().forEach((s) => { if (before.trees.has(s.id)) s.spot = before.trees.get(s.id); });
+    this.landscape().spots = before.spots;
+    this.settle(); // Inzwischen kann ein neuer Baum gewachsen sein.
+    this.refused = false;
     this.selected = null;
     this.save();
     this.render();
@@ -61,18 +72,34 @@ export class ForestEditor {
 
   arrange() {
     const sessions = this.sessions();
-    const spots = resolveSpots(sessions.map((s) => ({ ...s, spot: null })));
-    this.change(() => sessions.forEach((s, i) => { s.spot = spots[i]; }));
+    const fresh = resolveForest(
+      sessions.map((s) => ({ ...s, spot: null })),
+      this.things().map((t) => ({ ...t, spot: null }))
+    );
+    this.change(() => {
+      sessions.forEach((s, i) => { s.spot = fresh.spots[i]; });
+      fresh.things.forEach((t) => { this.landscape().spots[t.id] = t.spot; });
+    });
   }
 
   move(id, spot) {
-    this.change(() => moveTree(this.sessions(), id, spot));
+    this.change(() => {
+      if (id[0] !== '@') return moveTree(this.sessions(), id, spot, this.things());
+      const result = canPlaceThing(this.sessions(), this.things(), id.slice(1), spot);
+      if (result === true) this.landscape().spots[id.slice(1)] = spot;
+      return result;
+    });
   }
 
   change(action) {
-    const before = new Map(this.sessions().map((s) => [s.id, s.spot]));
+    const before = {
+      trees: new Map(this.sessions().map((s) => [s.id, s.spot])),
+      spots: { ...this.landscape().spots }
+    };
     this.selected = null;
-    if (action() !== false) {
+    const result = action();
+    this.refused = result === 'belegt';
+    if (result !== false && !this.refused) {
       this.history.push(before);
       this.save();
     }
@@ -92,10 +119,11 @@ export class ForestEditor {
     return nearestSpot(x, y, { cols: pair(cols), rows: pair(rows) });
   }
 
-  highlight(spot) {
+  highlight(spot, id) {
     const mark = this.host.querySelector('.bz-target');
     if (!mark) return;
-    const { x, y } = spotCenter(spot);
+    const { x, y, half } = id[0] === '@' ? thingBox({ id: id.slice(1), spot }) : { ...spotCenter(spot), half: 24 };
+    mark.setAttribute('rx', half);
     mark.setAttribute('cx', x);
     mark.setAttribute('cy', y);
     mark.classList.add('is-on');
@@ -104,12 +132,13 @@ export class ForestEditor {
   onDown(event) {
     if (!this.active || event.button !== 0 || !event.target.closest('.forest-scene')) return;
     event.preventDefault();
-    const tree = event.target.closest('.bz-tree');
-    const session = tree && this.sessions().find((s) => s.id === tree.dataset.tree);
+    const tree = event.target.closest('.bz-tree, .bz-thing');
+    const { tree: treeId, thing: thingId } = tree ? tree.dataset : {};
+    const item = treeId ? this.sessions().find((s) => s.id === treeId) : this.things().find((t) => t.id === thingId);
     this.pressed = true;
-    if (session) {
+    if (item) {
       this.drag = {
-        id: session.id, tree, from: this.toScene(event), foot: spotCenter(session.spot),
+        id: treeId || '@' + thingId, tree, from: this.toScene(event), foot: spotCenter(item.spot),
         startX: event.clientX, startY: event.clientY, moved: false
       };
     }
@@ -122,7 +151,7 @@ export class ForestEditor {
     if (!point) return;
     const drag = this.drag;
     if (!drag) {
-      if (this.selected && (this.pressed || event.target.closest('.forest-scene'))) this.highlight(this.spotAt(point.x, point.y));
+      if (this.selected && (this.pressed || event.target.closest('.forest-scene'))) this.highlight(this.spotAt(point.x, point.y), this.selected);
       return;
     }
     if (!drag.moved) {
@@ -136,7 +165,7 @@ export class ForestEditor {
     drag.spot = this.spotAt(x, y);
     drag.tree.setAttribute('transform', drag.tree.getAttribute('transform')
       .replace(/translate\([^)]*\)/, `translate(${x.toFixed(1)} ${y.toFixed(1)})`));
-    this.highlight(drag.spot);
+    this.highlight(drag.spot, drag.id);
   }
 
   onUp(event) {

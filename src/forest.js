@@ -2,11 +2,17 @@
 // Reine String-Erzeugung ohne DOM, damit App und Vorschau dieselbe Szene nutzen.
 
 import { treeSVG, stageForMinutes, meadowStageForMinutes, mulberry32 } from './trees.js';
-import { layoutForest, gridRange, spotCenter, FOREST_CENTER } from './forest-layout.js';
+import {
+  layoutForest, resolveForest, thingsOnGrid, thingBox, thingFields, gridRange, spotCenter, FOREST_CENTER
+} from './forest-layout.js';
 import { groundCover } from './meadow.js';
 import { GROUND, seasonAt, treeSeason } from './season.js';
 import { lightAt, lightMatrix, litColor, skySVG } from './daylight.js';
 import { wildlifeSVG } from './wildlife.js';
+import { specialTrees } from './rewards.js';
+import {
+  streamSVG, pondSVG, benchSVG, lanternSVG, lanternGlow, signSVG, LANTERN_HEIGHT, LANTERN_GRADIENT
+} from './landscape.js';
 import { christmasState, christmasTreeSVG } from './christmas.js';
 
 function esc(value) {
@@ -160,10 +166,12 @@ function plantingGrid({ cols, rows }) {
  * Wald-Szene.
  * @param {Array} sessions gepflanzte Sessions
  * @param {{date?: Date|number|string, christmas?: boolean, palette?: object, streak?: number, grow?: {id: string, elapsed: number},
- *   edit?: {selected: string|null}, daylight?: boolean, seasons?: boolean, wildlife?: boolean, still?: boolean}} options
+ *   edit?: {selected: string|null}, daylight?: boolean, seasons?: boolean, wildlife?: boolean, still?: boolean,
+ *   rewards?: {earned: string[], spots?: object}}} options
  *   grow: frisch gepflanzter Baum, der noch wächst (elapsed in Millisekunden)
  *   edit: Raster zum Umpflanzen anzeigen
  *   daylight, seasons, wildlife: Tageszeit, Jahreszeiten sowie Tiere und Wind (Standard: aus)
+ *   rewards: erreichte Belohnungen samt Feldern für Bank und Teich; auch Laterne und Schilder (Standard: aus)
  *   still: keine Bewegung (für Nutzer mit ausgeschalteten Animationen)
  */
 export function forestSceneHTML(sessions, options = {}) {
@@ -186,18 +194,23 @@ export function forestSceneHTML(sessions, options = {}) {
 
   const groundY = 318;
   const n = trees.length;
-  const spots = layoutForest(trees);
+  const earned = options.rewards ? options.rewards.earned : [];
+  const layout = resolveForest(trees, thingsOnGrid(earned, options.rewards?.spots));
+  const spots = layoutForest(trees, layout.spots);
+  const things = layout.things.map((thing) => ({ ...thing, ...thingBox(thing) }));
+  const special = options.rewards ? specialTrees(trees) : null;
   const placed = trees
     .map((s, i) => ({ s, ...spots[i] }))
     .sort((a, b) => a.y - b.y || a.x - b.x);
 
-  const range = options.edit && placed.length ? gridRange(placed.map((p) => p.spot)) : null;
+  const range = options.edit && placed.length ? gridRange([...placed.map((p) => p.spot), ...things.flatMap(thingFields)]) : null;
   const gridFrom = range && spotCenter({ c: range.cols[0], r: range.rows[0] });
   const gridTo = range && spotCenter({ c: range.cols[1] + 1, r: range.rows[1] });
 
   // Christbaum rechts neben dem Hain, deutlich größer als die Waldbäume.
   const xmasBaseY = groundY + 12;
-  const forestEdge = placed.reduce((edge, p) => Math.max(edge, p.x + 55 * p.scale), range ? gridTo.x - 40 : 0);
+  let forestEdge = placed.reduce((edge, p) => Math.max(edge, p.x + 55 * p.scale), range ? gridTo.x - 40 : 0);
+  for (const t of things) forestEdge = Math.max(forestEdge, t.x + t.half);
   const xmasX = placed.length ? Math.max(735, forestEdge + 150) : FOREST_CENTER.x;
   const xmasBox = christmas ? { x: xmasX - 100, y: xmasBaseY - 300, w: 200, h: 300 } : null;
 
@@ -212,13 +225,22 @@ export function forestSceneHTML(sessions, options = {}) {
   for (const p of placed) {
     include(p.x - 50 * p.scale, p.y - 132 * p.scale, 100 * p.scale, 136 * p.scale);
   }
+  for (const t of things) include(t.x - t.half - 4, t.y - 30, t.half * 2 + 8, 44);
   if (range) include(gridFrom.x - 20, gridFrom.y, gridTo.x - gridFrom.x, gridTo.y - gridFrom.y);
   if (xmasBox) include(xmasBox.x, xmasBox.y, xmasBox.w, xmasBox.h);
 
   minX -= 44;
   maxX += 44;
   minY -= 36;
-  maxY = Math.max(groundY + 28, maxY + 34);
+  // Der Bach fließt vor allem, was im Wald steht, und bekommt dafür unten einen eigenen Streifen.
+  let stream = null;
+  if (earned.includes('bach')) {
+    const size = Math.pow(Math.max(1, (maxX - minX) / 900), 0.7);
+    stream = { size, y: Math.max(groundY + 14, maxY + 8) + 18 * size };
+    maxY = stream.y + 22 * size;
+  } else {
+    maxY = Math.max(groundY + 28, maxY + 34);
+  }
   // Seitenverhältnis begrenzen: breite Wälder bekommen mehr Himmel, schmale mehr Wiese daneben.
   const minAspect = placed.length ? 1.54 : 2.6;
   const maxAspect = 3;
@@ -235,6 +257,7 @@ export function forestSceneHTML(sessions, options = {}) {
   const vbH = Math.round(maxY - minY);
   const right = vbX + vbW;
   const bottom = vbY + vbH;
+  if (stream) Object.assign(stream, { x: vbX, w: vbW });
   // Schneeflocken und Vögel wachsen mit dem Ausschnitt, sonst verschwinden sie im großen Wald.
   const zoom = Math.max(1, vbW / 900);
 
@@ -245,21 +268,26 @@ export function forestSceneHTML(sessions, options = {}) {
     : '';
 
   // Die Wiese beginnt immer hinter dem hintersten Baum.
-  const horizon = Math.round(Math.min(222, ...placed.slice(0, 1).map((p) => p.y - 14), ...(range ? [gridFrom.y - 14] : [])));
+  const horizon = Math.round(Math.min(222, ...placed.slice(0, 1).map((p) => p.y - 14), ...things.map((t) => t.y - 24), ...(range ? [gridFrom.y - 14] : [])));
   const at = (t) => Math.round(vbX + vbW * t);
   const meadowPath = `M${vbX} ${horizon + 4} C${at(0.17)} ${horizon - 12} ${at(0.29)} ${horizon + 8} ${at(0.46)} ${horizon - 2}`
     + ` S${at(0.79)} ${horizon - 12} ${right} ${horizon + 4} V${bottom} H${vbX} Z`;
   const hill = (t, rx, ry, color, opacity) => `<ellipse cx="${at(t)}" cy="${horizon + 30}" rx="${Math.round(vbW * rx)}" ry="${Math.round(ry * zoom)}" fill="${color}" opacity="${opacity}"/>`;
-  const frame = { x: vbX, y: vbY, w: vbW, h: vbH, horizon, bottom };
+  const frame = { x: vbX, y: vbY, w: vbW, h: vbH, horizon, bottom, bank: stream ? stream.y - 14 * stream.size : bottom };
   const lively = !!options.wildlife && !options.edit;
   // Im Wind wiegt sich nur Gras, das kein Baum verdeckt: Es liegt in der Ebene über dem Wald.
   const isOpen = (px, py) => !placed.some((p) => (
     Math.abs(p.x - px) < 52 * p.scale + 6 && py < p.y + 8 && py > p.y - 134 * p.scale
-  )) && !(xmasBox && px > xmasBox.x - 8 && px < xmasBox.x + xmasBox.w + 8 && py > xmasBox.y && py < xmasBaseY + 10);
+  )) && !(xmasBox && px > xmasBox.x - 8 && px < xmasBox.x + xmasBox.w + 8 && py > xmasBox.y && py < xmasBaseY + 10)
+    && !(stream && py > frame.bank) && !things.some((t) => Math.abs(t.x - px) < t.half + 6 && py > t.y - 28 && py < t.y + 30);
   const cover = groundCover({
     x: vbX, y: horizon, w: vbW, h: bottom - horizon, winter, palette, season, isOpen: lively ? isOpen : null
   });
   const swayTrees = lively && !options.still && placed.length < SWAY_LIMIT;
+
+  const look = winter ? 'winter' : season; // Jahreszeit für Wasser, Schilf und Bank
+  const lampLit = !!light && light.phase !== 'day' && light.phase !== 'dawn' && !options.edit;
+  let glow = '';
 
   const sky = light
     ? skySVG(light, frame)
@@ -282,7 +310,24 @@ export function forestSceneHTML(sessions, options = {}) {
     <path class="bz-meadow" d="${meadowPath}" fill="url(#forestGround)"/>
     ${snowBanks}
     ${cover.html}
+    ${stream ? streamSVG(stream, look) : ''}
   `;
+
+  // Laterne und Schild stehen neben dem Stamm, in gleicher Größe bei jedem Baum.
+  const marks = (s, scale, x, y) => {
+    if (!special) return '';
+    const side = 15 + 13 * scale;
+    const at = (dx) => `<g class="bz-mark" transform="translate(${(dx / scale).toFixed(1)} ${(3 / scale).toFixed(1)}) scale(${(1 / scale).toFixed(3)})">`;
+    const number = special.jubilees.get(s.id);
+    let out = number ? `${at(-side)}${signSVG(number, winter)}</g>` : '';
+    if (special.longest === s.id) {
+      out += `${at(side)}${lanternSVG(winter)}</g>`;
+      const lampY = y + 3 - LANTERN_HEIGHT;
+      const covered = placed.some((p) => p.y > y && Math.abs(p.x - x - side) < 40 * p.scale && lampY > p.y - 130 * p.scale && lampY < p.y - 25 * p.scale);
+      if (lampLit) glow = lanternGlow(x + side, y + 3, covered);
+    }
+    return out;
+  };
 
   const treeGroups = placed.map(({ s, scale, x, y }) => {
     const stage = stageForMinutes(s.minutes);
@@ -300,8 +345,20 @@ export function forestSceneHTML(sessions, options = {}) {
       + (swayTrees ? '<g>' + swayAnimation(s.seed) : '')
       + `<g transform="translate(-50 -132)">${shadow}${inner}</g>`
       + (swayTrees ? '</g>' : '')
-      + (growing ? '</g>' : '') + '</g>';
-  }).join('');
+      + (growing ? '</g>' : '') + marks(s, scale, x, y) + '</g>';
+  });
+  // Bank und Teich nach Tiefe zwischen die Bäume einsortieren.
+  const thingGroups = things.map(({ id, spot, x, y }) => {
+    const foot = spotCenter(spot);
+    const chosen = options.edit && options.edit.selected === '@' + id;
+    return {
+      depth: id === 'teich' ? y - 12 : y,
+      html: `<g class="bz-thing${chosen ? ' is-selected' : ''}" data-thing="${id}" transform="translate(${foot.x.toFixed(1)} ${foot.y.toFixed(1)})">`
+        + `<g transform="translate(${x - foot.x} 0)">${id === 'teich' ? pondSVG(look) : benchSVG(look)}</g></g>`
+    };
+  });
+  const standing = [...placed.map((p, i) => ({ depth: p.y, html: treeGroups[i] })), ...thingGroups]
+    .sort((a, b) => a.depth - b.depth).map((item) => item.html).join('');
 
   const xmasTip = xmasBox
     ? 'Weihnachtsbaum · ' + xmas.day + '. Dezember · '
@@ -356,8 +413,9 @@ export function forestSceneHTML(sessions, options = {}) {
       <g class="bz-land"${light ? ' filter="url(#bzLight)"' : ''}>
       ${land}
       ${range ? plantingGrid(range) : ''}
-      ${treeGroups}
+      ${standing}
       </g>
+      ${glow ? `<defs>${LANTERN_GRADIENT}</defs>${glow}` : ''}
       ${range ? '<ellipse class="bz-target" rx="24" ry="10"/>' : ''}
       ${xmasTree}
       ${christmas ? flakeField(vbX, vbY, vbW, zoom) : ''}
@@ -365,7 +423,7 @@ export function forestSceneHTML(sessions, options = {}) {
     ${lively ? wildlifeSVG({
       frame, trees: placed, season: winter && !options.seasons ? 'winter' : season, phase: light ? light.phase : 'day', date,
       grass: cover.moving, palette: { grass: grassFill('grass'), grassLight: grassFill('grassLight') },
-      still: !!options.still, lit: !!light, keepRightFree: christmas
+      still: !!options.still, lit: !!light, keepRightFree: christmas, things, stream, deer: earned.includes('reh')
     }) : ''}
   </div>`;
 

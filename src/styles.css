@@ -384,6 +384,9 @@ html[data-theme="dark"] .forest-scene.by-theme .bz-land, html[data-theme="dark"]
 .bz-tree { cursor: pointer; }
 .bz-tree:hover, .bz-tree.is-active { filter: brightness(1.1) saturate(1.08); }
 .forest-scene.editing { user-select: none; }
+.bz-lantern-glow, .bz-stream { pointer-events: none; }
+.forest-scene.editing .bz-thing { cursor: grab; touch-action: none; }
+.forest-scene.editing .bz-thing:hover, .forest-scene.editing .bz-thing.is-selected { filter: brightness(1.15); }
 .forest-scene.editing .bz-tree { opacity: 0.72; cursor: grab; touch-action: none; }
 .forest-scene.editing .bz-tree:hover { opacity: 0.9; }
 .forest-scene.editing .bz-tree.is-selected { opacity: 1; filter: brightness(1.12); }
@@ -412,6 +415,7 @@ html[data-theme="dark"] .forest-scene.by-theme .bz-land, html[data-theme="dark"]
 }
 .tree-card strong { color: var(--text); font-size: 13px; }
 .tree-card small { color: var(--muted); font-size: 11px; }
+.tree-card em { color: var(--text); font-style: normal; font-weight: 600; font-size: 11px; }
 .wald-history { margin-top: 4px; }
 .wald-history-days {
   display: grid;
@@ -421,7 +425,8 @@ html[data-theme="dark"] .forest-scene.by-theme .bz-land, html[data-theme="dark"]
 }
 
 .species { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-@media (max-width: 620px) { .species { grid-template-columns: repeat(2, 1fr); } }
+#rewardsGrid { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 620px) { .species, #rewardsGrid { grid-template-columns: repeat(2, 1fr); } }
 .sp { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border); }
 .sp svg { height: 30px; width: auto; flex: 0 0 auto; }
 .sp-name { font-size: 12px; font-weight: 600; }

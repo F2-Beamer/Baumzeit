@@ -1,5 +1,22 @@
 # Release Notes – Baumzeit
 
+## v0.8.0 (22.12.2026) – Belohnungen
+
+### Neu
+- **Landschaft wächst mit:** Bach ab 10, Bank ab 30, Teich ab 50 und Reh ab 100 Stunden gesamter Lernzeit, passend zu Jahres- und Tageszeit.
+- **Bank und Teich umsetzen:** Beide lassen sich beim Umpflanzen auf freie Felder ziehen.
+- **Besondere Bäume:** Eine Laterne steht bei deiner längsten Session und leuchtet abends. Holzschilder zeigen den 1., 10., 50., 100. und jeden weiteren 100. Baum. Das Kärtchen nennt den Anlass.
+- **Nächstes Ziel** und eine Übersicht der Belohnungen bei den Baumarten.
+- **Schalter** „Belohnungen im Wald“ in den Einstellungen.
+
+### Hinweis
+- Was du schon erreicht hast, erscheint nach dem Update sofort. Deine Bäume bleiben an ihrem Platz.
+- Das Reh kommt morgens und abends, tagsüber an jedem zweiten Tag. Es gehört zu „Tiere und Wind“.
+
+### Artefakte
+- Installer: `Baumzeit_0.8.0_x64-setup.exe`
+- Portable: `Baumzeit-portable-0.8.0.exe`
+
 ## v0.7.0 (22.12.2026) – Tageszeit, Jahreszeiten, Tiere und Wind
 
 ### Neu

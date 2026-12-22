@@ -3,6 +3,7 @@
 
 import { mulberry32 } from './draw.js';
 import { DRIFT_COLORS } from './season.js';
+import { streamGlitter } from './landscape.js';
 
 const hare = `<g>
   <ellipse cx="-11" cy="-5" rx="2.8" ry="2.6" fill="#f6efe4"/>
@@ -58,6 +59,45 @@ const owl = `<g>
 const owlEyes = '<g class="bz-blink"><circle cx="-2.9" cy="-41" r="2" fill="#ffc93d"/><circle cx="2.9" cy="-41" r="2" fill="#ffc93d"/>'
   + '<circle cx="-2.9" cy="-41" r="1" fill="#1c1510"/><circle cx="2.9" cy="-41" r="1" fill="#1c1510"/></g>';
 
+// Fell im Winter graubraun, sonst rotbraun. Der Kopf dreht sich um den Halsansatz.
+const deer = (winter) => {
+  const [coat, dark, pale] = winter ? ['#8d7a66', '#6f5e4e', '#b7a690'] : ['#b0743f', '#8b5830', '#d6a878'];
+  return `<g>
+  <path d="M-12-20L-14-10L-12.5 0M12-20L11-10L12.5 0" fill="none" stroke="${dark}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M-19-29C-21-36-14-39-7-38C0-37 6-39 13-38C19-37 20-30 17-25C14-20 8-20 1-19.500C-5-19-9-19-13-18C-18-19-18-24-19-29Z" fill="${coat}"/>
+  <path d="M-12-20C-5-22 8-22 16-25C13-20 8-19.5 1-19C-5-18.5-9-18.5-12-20Z" fill="${pale}"/>
+  <path d="M-17-24L-18.5-11L-17.5 0M8-22L8.5-10L7.5 0" fill="none" stroke="${coat}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M-19.5-33C-22-30-21-24-18-23C-16-26-16.5-31-19.5-33Z" fill="#fff6e6"/>
+  <g transform="translate(13 -32)"><g class="bz-graze">
+    <path d="M-5-4C0-8 3-14 4-21L10-20C10-12 8-3 4 5C0 6-5 2-5-4Z" fill="${coat}"/>
+    <path d="M5-24L3-31L4.5-34M4-30L6.5-32.500M8-24.500L8.5-31.500L10.5-34M8.6-29.500L6.6-32" fill="none" stroke="#6d5138" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M3-22C-1-27-5-28-6-27C-5-23-1-20 3-19.500Z" fill="${dark}"/>
+    <path d="M3-22C4-26 9-27 12-24L20-19.500C21-17.5 19-16 16.5-16C12-15.5 8-15 5-17C3-18 2.5-20 3-22Z" fill="${coat}"/>
+    <path d="M15.5-16.200C18-15.8 20.5-17 20-19.300L17.5-20.800Z" fill="${pale}"/>
+    <circle cx="20" cy="-18.8" r="1.2" fill="#2a1f18"/><circle cx="10.5" cy="-21.5" r="1.1" fill="#21180f"/>
+  </g></g>
+</g>`;
+};
+
+/** Das Reh kommt morgens und abends, tagsüber an jedem zweiten Tag, nachts nie. */
+export function deerVisits(date, phase) {
+  if (phase === 'dawn' || phase === 'dusk') return true;
+  return phase === 'day' && Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000) % 2 === 0;
+}
+
+// Am Ufer steht das Reh vor allen Bäumen, deshalb dort, wo es am wenigsten verdeckt.
+function deerSpot(rnd, trees, things, { x, w, bank, bottom }, size, keepRightFree) {
+  const y = (bank < bottom ? bank : bottom - 14 * size) + size;
+  let best = null;
+  for (let i = 0; i < 40; i += 1) {
+    const px = x + w * (0.07 + rnd() * (keepRightFree ? 0.55 : 0.86));
+    const near = (list, reach) => list.reduce((sum, t) => sum + Math.max(0, reach(t) + 24 * size - Math.abs(t.x - px)) * (y - t.y < 70 * size ? 1 : 0), 0);
+    const cost = near(trees, (t) => 14 * t.scale) + 2 * near(things, (t) => t.half);
+    if (!best || cost < best.cost) best = { cost, x: px, y };
+  }
+  return best;
+}
+
 const GROUND_ANIMALS = { hare, squirrel, hedgehog, robin };
 
 /** Welche Tiere zu Jahreszeit und Tagesphase gehören. */
@@ -77,7 +117,7 @@ export function animalsFor(season, phase) {
 }
 
 /** Freie Stelle, die kein Baum verdeckt; null, wenn keine zu finden ist. */
-export function openSpot(rnd, trees, { x, w, bottom }, reach = 16) {
+export function openSpot(rnd, trees, { x, w, bottom }, reach = 16, things = []) {
   const front = trees.reduce((max, t) => Math.max(max, t.y), bottom - 60);
   for (let i = 0; i < 80; i += 1) {
     const px = x + w * (0.08 + rnd() * 0.84);
@@ -87,7 +127,8 @@ export function openSpot(rnd, trees, { x, w, bottom }, reach = 16) {
       const trunk = Math.abs(t.x - px) < 12 * t.scale + reach && Math.abs(t.y - py) < 26;
       return (crown && t.y > py - 4) || trunk;
     });
-    if (!blocked) return { x: px, y: py };
+    const onThing = things.some((t) => Math.abs(t.x - px) < t.half + reach && Math.abs(t.y - py) < 34);
+    if (!blocked && !onThing) return { x: px, y: py };
   }
   return null;
 }
@@ -161,10 +202,14 @@ const STYLE = (w, h) => `<style>
   @keyframes bzWalk{0%,12%{transform:translateX(-16px)}46%,60%{transform:translateX(18px)}61%{transform:translateX(18px) scaleX(-1)}94%{transform:translateX(-16px) scaleX(-1)}100%{transform:translateX(-16px) scaleX(-1)}}
   .bz-hop{animation:bzHop 6s ease-in-out infinite}
   @keyframes bzHop{0%,52%,100%{transform:translate(0,0)}56%{transform:translate(5px,-6px)}60%,72%{transform:translate(10px,0)}76%{transform:translate(5px,-6px)}80%{transform:translate(0,0)}}
+  .bz-graze{animation:bzGraze 17s ease-in-out infinite}
+  @keyframes bzGraze{0%,44%{transform:rotate(0)}52%,86%{transform:rotate(98deg)}94%,100%{transform:rotate(0)}}
+  .bz-flow{animation:bzFlow 9s linear infinite}
+  @keyframes bzFlow{to{stroke-dashoffset:var(--bz-flow)}}
   .bz-blink{transform-box:fill-box;transform-origin:50% 50%;animation:bzBlink 5s linear infinite}
   @keyframes bzBlink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
   @media (prefers-reduced-motion: reduce){
-    .bz-roam,.bz-bob,.bz-flap,.bz-glow,.bz-tumble,.bz-ear,.bz-tail,.bz-walk,.bz-hop,.bz-blink{animation:none}
+    .bz-roam,.bz-bob,.bz-flap,.bz-glow,.bz-tumble,.bz-ear,.bz-tail,.bz-walk,.bz-hop,.bz-blink,.bz-graze,.bz-flow{animation:none}
     .bz-drift{display:none}
   }
 </style>`;
@@ -172,18 +217,29 @@ const STYLE = (w, h) => `<style>
 /**
  * Ebene über dem Wald.
  * @param {{frame: object, trees: Array, season: string, phase: string, date: Date, grass: Array, palette: object,
- *   still: boolean, lit: boolean, keepRightFree: boolean}} options
+ *   still: boolean, lit: boolean, keepRightFree: boolean, things?: Array, stream?: object|null, deer?: boolean}} options
+ *   things: Bank und Teich mit { x, y, half }; stream: Bach; deer: Reh ist freigeschaltet
  */
-export function wildlifeSVG({ frame, trees, season, phase, date, grass, palette, still, lit, keepRightFree }) {
+export function wildlifeSVG({ frame, trees, season, phase, date, grass, palette, still, lit, keepRightFree, things = [], stream = null, deer: deerEarned = false }) {
   // Platz und Zahl der Tiere wechseln täglich, bleiben aber über den Tag gleich.
   const rnd = mulberry32(date.getFullYear() * 372 + date.getMonth() * 31 + date.getDate());
-  const { x, y, w, h, bottom } = frame;
+  const { x, y, w, h, bank = frame.bottom } = frame;
   const size = Math.pow(Math.max(1, w / 900), 0.7);
   const present = animalsFor(season, phase);
   const filter = lit ? ' filter="url(#bzLight)"' : '';
   let animals = '';
 
-  const spot = present.ground && openSpot(rnd, trees, frame, 16 * size);
+  if (deerEarned && deerVisits(date, phase)) {
+    present.ground = null; // höchstens ein Bodentier
+    // Eigener Zufall, damit die übrigen Tiere ihren Platz behalten.
+    const own = mulberry32(date.getFullYear() * 372 + date.getMonth() * 31 + date.getDate() + 5000);
+    const tall = Math.min(size, 1.2); // Neben der Bank darf es nicht riesig wirken.
+    const at = deerSpot(own, trees, things, frame, tall, keepRightFree);
+    const turn = own() < 0.5 ? -1 : 1;
+    animals += `<g class="bz-animal" data-animal="deer" transform="translate(${at.x.toFixed(1)} ${at.y.toFixed(1)}) scale(${(tall * turn).toFixed(2)} ${tall.toFixed(2)})"${filter}>`
+      + `<ellipse cx="-2" cy=".6" rx="22" ry="2.8" fill="#1d2b20" opacity=".18"/>${deer(season === 'winter')}</g>`;
+  }
+  const spot = present.ground && openSpot(rnd, trees, { x, w, bottom: bank }, 16 * size, things);
   if (spot) {
     const motion = { hedgehog: 'bz-walk', robin: 'bz-hop' }[present.ground];
     const turn = rnd() < 0.5 && !motion ? -1 : 1;
@@ -193,7 +249,7 @@ export function wildlifeSVG({ frame, trees, season, phase, date, grass, palette,
   }
   if (present.owl) {
     const left = keepRightFree || rnd() < 0.5;
-    const place = `translate(${(left ? x + 26 * size : x + w - 26 * size).toFixed(1)} ${(bottom - 16).toFixed(1)}) scale(${size.toFixed(2)})`;
+    const place = `translate(${(left ? x + 26 * size : x + w - 26 * size).toFixed(1)} ${(bank < frame.bottom ? bank - 2 : bank - 16).toFixed(1)}) scale(${size.toFixed(2)})`;
     animals += `<g class="bz-animal" data-animal="owl" transform="${place}"><g${filter}>${owl}</g>${owlEyes}</g>`;
   }
   if (present.butterflies) animals += butterflies(rnd, 2 + Math.floor(rnd() * 3), frame, size);
@@ -201,5 +257,5 @@ export function wildlifeSVG({ frame, trees, season, phase, date, grass, palette,
   const leaves = DRIFT_COLORS[season] ? `<g${filter}>${driftingLeaves(rnd, season, frame, size)}</g>` : '';
 
   return `<svg class="bz-air" viewBox="${x} ${y} ${w} ${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
-    + STYLE(w, h) + `<g class="bz-windgrass">${windGrass(grass, palette, still)}</g>${animals}${leaves}</svg>`;
+    + STYLE(w, h) + `<g class="bz-windgrass">${windGrass(grass, palette, still)}</g>${stream ? streamGlitter(stream, phase === 'night') : ''}${animals}${leaves}</svg>`;
 }

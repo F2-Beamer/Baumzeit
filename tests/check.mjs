@@ -11,8 +11,10 @@ import { normalizeState } from '../src/app.js';
 import { christmasState, christmasTreeSVG, ornamentSlots, ORNAMENT_SLOTS } from '../src/christmas.js';
 import { seasonAt, treeSeason } from '../src/season.js';
 import { lightAt, sunTimes, litColor } from '../src/daylight.js';
-import { animalsFor, openSpot } from '../src/wildlife.js';
-import { layoutForest, moveTree, nearestSpot, spotCenter, resolveSpots, gridRange } from '../src/forest-layout.js';
+import { animalsFor, openSpot, deerVisits } from '../src/wildlife.js';
+import { earnedRewards, nextGoal, rewardNews, specialTrees } from '../src/rewards.js';
+import { layoutForest, moveTree, nearestSpot, spotCenter, resolveSpots, gridRange,
+  resolveForest, thingsOnGrid, thingFields, thingBox, canPlaceThing } from '../src/forest-layout.js';
 import { forestSceneHTML, WINTER_PALETTE, birdCountForStreak } from '../src/forest.js';
 
 const now = new Date(2026, 10, 22, 12, 0, 0); // So 22. Nov 2026
@@ -425,5 +427,89 @@ const winterBirds = forestSceneHTML([session(0, 25)], {
 });
 assert.equal(birdsFor(winterBirds), 3, 'Winter: Vögel sichtbar');
 assert.ok(winterBirds.includes('christmas-tree'), 'Winter: Christbaum bleibt erhalten');
+
+// --- Belohnungen ---
+{
+assert.deepEqual(earnedRewards(599), [], 'Knapp unter 10 Std: nichts');
+assert.deepEqual(earnedRewards(600), ['bach'], 'Genau 10 Std: Bach');
+assert.deepEqual(earnedRewards(2999), ['bach', 'bank']);
+assert.deepEqual(earnedRewards(6000), ['bach', 'bank', 'teich', 'reh']);
+assert.deepEqual(nextGoal(0), { name: 'Birke und Bach', missing: 600 }, 'Gleiche Stufe wird zusammen genannt');
+assert.deepEqual(nextGoal(3390), { name: 'Kirsche', missing: 210 });
+assert.equal(nextGoal(4800).name, 'Reh', 'Nach der letzten Baumart bleibt das Reh');
+assert.equal(nextGoal(4800, false), null, 'Ohne Belohnungen zählen nur Baumarten');
+assert.equal(nextGoal(6000), null);
+assert.equal(rewardNews(['bach', 'bank', 'teich']), 'Neu im Wald: ein Bach, eine Bank und ein Teich.');
+assert.equal(rewardNews([]), '');
+
+const dated = (id, day, minutes) => ({ id, minutes, species: 'eiche', seed: 7, endedAt: new Date(2026, 0, day, 12).toISOString() });
+const mixed = [dated('spät', 9, 90), dated('erst', 1, 90), ...Array.from({ length: 8 }, (_, i) => dated('m' + i, i + 2 > 8 ? 8 : i + 2, 20))];
+const marks = specialTrees(mixed);
+assert.equal(marks.longest, 'erst', 'Gleichstand: der ältere Baum behält die Laterne');
+assert.deepEqual([...marks.jubilees], [['erst', 1], ['spät', 10]], 'Jubiläen nach Datum, nicht nach Reihenfolge');
+assert.equal(specialTrees([dated('a', 1, 25)]).longest, null, 'Laterne erst ab zwei Bäumen');
+assert.deepEqual([...specialTrees(Array.from({ length: 320 }, (_, i) => dated('n' + i, 1, 25))).jubilees.values()], [1, 10, 50, 100, 200, 300]);
+
+for (const count of [1, 10, 60, 200]) {
+  const base = Array.from({ length: count }, (_, i) => dated('t' + i, 1 + (i % 28), 10 + (i * 17) % 80));
+  const old = resolveSpots(base);
+  const fixed = base.map((s, i) => ({ ...s, spot: old[i] }));
+  const { spots, things } = resolveForest(fixed, thingsOnGrid(['bach', 'bank', 'teich', 'reh']));
+  assert.deepEqual(spots, old, `Kein Baum wird verschoben (${count})`);
+  assert.deepEqual(things.map((t) => t.id), ['bank', 'teich'], 'Nur Bank und Teich brauchen Felder');
+  const used = [...spots, ...things.flatMap(thingFields)].map((s) => s.c + ',' + s.r);
+  assert.equal(new Set(used).size, used.length, 'Kein Feld ist doppelt belegt');
+  const placedThings = Object.fromEntries(things.map((t) => [t.id, t.spot]));
+  const grown = resolveForest([...fixed, ...Array.from({ length: 30 }, (_, i) => dated('neu' + i, 28, 60))], thingsOnGrid(['bank', 'teich'], placedThings));
+  assert.deepEqual(grown.things, things, 'Bank und Teich bleiben stehen');
+  for (const spot of grown.spots.slice(count)) {
+    const tree = spotCenter(spot);
+    for (const box of grown.things.map(thingBox)) {
+      assert.ok(!(tree.y >= box.y && tree.y < box.y + 110 && Math.abs(tree.x - box.x) < box.half), 'Neue Bäume wachsen nicht vor Bank oder Teich');
+    }
+  }
+}
+const plot = [{ ...dated('a', 1, 60), spot: { c: 0, r: 0 } }, { ...dated('b', 2, 60), spot: { c: 3, r: 0 } }];
+const items = [{ id: 'bank', spot: { c: 0, r: 2 } }, { id: 'teich', spot: { c: 5, r: 2 } }];
+assert.equal(canPlaceThing(plot, items, 'teich', { c: 2, r: 0 }), 'belegt', 'Zweites Feld des Teichs ist belegt');
+assert.equal(canPlaceThing(plot, items, 'teich', { c: 1, r: 0 }), true);
+assert.equal(canPlaceThing(plot, items, 'teich', { c: 6, r: 2 }), true, 'Eigenes Feld blockiert nicht');
+assert.equal(canPlaceThing(plot, items, 'teich', { c: 5, r: 2 }), false, 'Gleiches Feld ändert nichts');
+assert.equal(canPlaceThing(plot, items, 'bank', { c: 6, r: 2 }), 'belegt', 'Bank nicht in den Teich');
+assert.equal(moveTree(plot, 'a', { c: 6, r: 2 }, items), 'belegt', 'Baum nicht in den Teich');
+assert.deepEqual(plot[0].spot, { c: 0, r: 0 });
+assert.deepEqual(resolveForest(plot, [{ id: 'bank', spot: { c: 0, r: 0 } }]).spots[0], { c: 0, r: 0 }, 'Bei Überschneidung weicht der Gegenstand');
+
+const hours = (n) => ({ sessions: Array.from({ length: n }, (_, i) => dated('h' + i, 1 + (i % 28), 60)) });
+const before = normalizeState(hours(50));
+assert.equal(before.settings.rewards, true, 'Belohnungen sind standardmäßig an');
+assert.deepEqual(Object.keys(before.landscape.spots), ['bank', 'teich'], 'Alte Datei erhält Plätze');
+assert.deepEqual(before.landscape.announced, []);
+assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(before))).landscape, before.landscape, 'Neustart ändert nichts');
+const broken = normalizeState({ ...hours(50), landscape: { spots: { bank: 'x', teich: { c: 1.5, r: 0 } }, announced: ['bach', 'quatsch', 7] } }).landscape;
+assert.deepEqual(broken.announced, ['bach']);
+assert.ok(broken.spots.bank && broken.spots.teich, 'Ungültige Plätze werden ersetzt');
+assert.deepEqual(normalizeState({ ...hours(50), landscape: 'kaputt' }).landscape.announced, []);
+const paused = normalizeState({ ...hours(50), settings: { rewards: false }, landscape: before.landscape });
+assert.deepEqual(paused.landscape, before.landscape, 'Ausgeschaltet bleiben die Plätze erhalten');
+
+assert.equal(deerVisits(clock(5, 1, 6), 'dawn'), true);
+assert.equal(deerVisits(clock(5, 1, 23), 'night'), false);
+assert.notEqual(deerVisits(clock(5, 1, 12), 'day'), deerVisits(clock(5, 2, 12), 'day'), 'Tagsüber jeden zweiten Tag');
+const all = { earned: ['bach', 'bank', 'teich', 'reh'], spots: before.landscape.spots };
+const rich = (options) => forestSceneHTML(before.sessions, { christmas: false, daylight: true, seasons: true, wildlife: true, rewards: all, ...options });
+const dusk = rich({ date: clock(6, 10, Math.floor(sunTimes(clock(6, 10, 12)).set)) });
+for (const part of ['bz-stream', 'data-thing="bank"', 'data-thing="teich"', 'data-animal="deer"', 'bz-mark']) assert.ok(dusk.includes(part), part);
+assert.ok(rich({ date: clock(6, 10, 23) }).includes('class="bz-lantern-glow"'), 'Laterne leuchtet nachts');
+assert.ok(!rich({ date: clock(6, 10, 12) }).includes('class="bz-lantern-glow"'), 'Laterne ist tagsüber aus');
+assert.ok(!rich({ date: clock(6, 10, 23), wildlife: false }).includes('data-animal'), 'Ohne Tiere kein Reh');
+for (const [month, hour] of [[0, 7], [3, 6], [6, 21], [9, 12], [9, 13]]) {
+  const animals = rich({ date: clock(month, 20, hour) }).match(/data-animal="(?!owl)/g) || [];
+  assert.ok(animals.length <= 1, 'Höchstens ein Bodentier');
+}
+assert.ok(!/NaN|undefined/.test(dusk), 'Szene ohne ungültige Werte');
+const plain = forestSceneHTML(before.sessions, { date: clock(6, 10, 12), daylight: true, seasons: true, wildlife: true });
+assert.ok(!/bz-stream|bz-thing|bz-mark|class="bz-flow"/.test(plain), 'Ausgeschaltet: keine Belohnungen');
+}
 
 console.log('Alle Logikprüfungen bestanden.');

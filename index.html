@@ -134,11 +134,18 @@
 
         <div id="waldDays"></div>
 
-        <div class="section-head" style="margin-top:18px">
+        <div style="margin-top:18px"><span class="chip" id="nextGoal"></span></div>
+        <div class="section-head" style="margin-top:12px">
           <span class="section-title" style="font-size:13px">Baumarten</span>
           <span class="card-sub">freigeschaltet nach Gesamtstunden</span>
         </div>
         <div class="species" id="speciesGrid"></div>
+
+        <div class="section-head" style="margin-top:18px">
+          <span class="section-title" style="font-size:13px">Belohnungen</span>
+          <span class="card-sub" id="rewardsNote"></span>
+        </div>
+        <div class="species" id="rewardsGrid"></div>
       </section>
 
       <section class="panel" id="panel-stats" aria-label="Statistik">
@@ -231,6 +238,10 @@
               <div class="row-control"><label class="switch"><input type="checkbox" id="wildlifeToggle"><span class="track"></span></label></div>
             </div>
             <div class="row">
+              <div><div class="row-label">Belohnungen im Wald</div><div class="row-desc">Bach, Bank, Teich und Reh, dazu Zeichen an besonderen Bäumen</div></div>
+              <div class="row-control"><label class="switch"><input type="checkbox" id="rewardsToggle"><span class="track"></span></label></div>
+            </div>
+            <div class="row">
               <div><div class="row-label">Weihnachtszeit im Wald</div><div class="row-desc">Vom 1. bis 26. Dezember: Christbaum mit Kerzen, Kugeln und Schnee</div></div>
               <div class="row-control"><label class="switch"><input type="checkbox" id="christmasToggle"><span class="track"></span></label></div>
             </div>
@@ -271,7 +282,7 @@
             </div>
             <div class="help-item">
               <div class="help-title">Baum &amp; Wald</div>
-              <p>Der Baum wächst in 60 Minuten voll aus. Danach wächst bis 120 Minuten eine Blumenwiese um den Baum. Nach dem Ende wird er gepflanzt – die Größe im Wald richtet sich nach der tatsächlichen Lernzeit. Der Wald folgt Uhrzeit und Jahreszeit: Im Winter sind Laubbäume kahl, im Frühling blühen die Kirschen, und je nach Tageszeit zeigen sich andere Tiere. Das lässt sich in den Einstellungen abschalten. Im Wald behält jeder Baum seinen festen Platz; über „Umpflanzen“ ziehst du ihn auf ein anderes Feld. Fahre mit der Maus über einen Baum, um Art, Datum und Lernzeit zu sehen; ein Klick heftet das Kärtchen an. Der Verlauf unter der Waldszene zeigt die letzten 4 Lerntage.</p>
+              <p>Der Baum wächst in 60 Minuten voll aus. Danach wächst bis 120 Minuten eine Blumenwiese um den Baum. Nach dem Ende wird er gepflanzt – die Größe im Wald richtet sich nach der tatsächlichen Lernzeit. Der Wald folgt Uhrzeit und Jahreszeit: Im Winter sind Laubbäume kahl, im Frühling blühen die Kirschen, und je nach Tageszeit zeigen sich andere Tiere. Das lässt sich in den Einstellungen abschalten. Im Wald behält jeder Baum seinen festen Platz; über „Umpflanzen“ ziehst du ihn auf ein anderes Feld. Fahre mit der Maus über einen Baum, um Art, Datum und Lernzeit zu sehen; ein Klick heftet das Kärtchen an. Mit der gesamten Lernzeit kommen ein Bach (10 Std), eine Bank (30 Std), ein Teich (50 Std) und ein Reh (100 Std) dazu; Bank und Teich kannst du ebenfalls umpflanzen. Die Laterne steht bei deiner längsten Session, Holzschilder zeigen den 1., 10., 50., 100. und jeden weiteren 100. Baum. Der Verlauf unter der Waldszene zeigt die letzten 4 Lerntage.</p>
             </div>
             <div class="help-item">
               <div class="help-title">Pomodoro oder frei</div>

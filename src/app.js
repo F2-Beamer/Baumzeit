@@ -6,7 +6,9 @@ import {
 import { forestSceneHTML, updateLight } from './forest.js';
 import { lightAt } from './daylight.js';
 import { ForestEditor } from './forest-editor.js';
-import { normalizeSpot, resolveSpots } from './forest-layout.js';
+import { normalizeSpot, resolveForest, thingsOnGrid } from './forest-layout.js';
+import { REWARDS, earnedRewards, nextGoal, rewardNews, specialTrees } from './rewards.js';
+import { rewardIcon } from './landscape.js';
 import {
   computeStats, groupSessionsByDay, formatDayHeading, formatDateShort,
   weekdayShort, formatMinutes, formatHours
@@ -116,10 +118,12 @@ function defaultState() {
       christmas: true,
       daylight: true,
       seasons: true,
-      wildlife: true
+      wildlife: true,
+      rewards: true
     },
     sessions: [],
     unlockedSpecies: ['eiche'],
+    landscape: { spots: {}, announced: [] },
     active: null
   };
 }
@@ -146,10 +150,29 @@ function normalizeSession(raw) {
   };
 }
 
-// Gibt jedem Baum ohne gültiges Feld einen Platz; vorhandene bleiben stehen.
-function assignSpots(sessions) {
-  const spots = resolveSpots(sessions);
-  sessions.forEach((session, i) => { session.spot = spots[i]; });
+const sumMinutes = (sessions) => sessions.reduce((sum, s) => sum + s.minutes, 0);
+
+// Bank und Teich mit ihren Feldern; ausgeschaltete Belohnungen belegen keinen Platz.
+function gridThings({ settings, sessions, landscape }) {
+  return settings.rewards ? thingsOnGrid(earnedRewards(sumMinutes(sessions)), landscape.spots) : [];
+}
+
+// Gibt allem ohne gültiges Feld einen Platz; vorhandene bleiben stehen.
+function assignSpots(state) {
+  const { spots, things } = resolveForest(state.sessions, gridThings(state));
+  state.sessions.forEach((session, i) => { session.spot = spots[i]; });
+  things.forEach((thing) => { state.landscape.spots[thing.id] = thing.spot; });
+}
+
+function normalizeLandscape(raw) {
+  const { spots, announced } = raw && typeof raw === 'object' ? raw : {};
+  const known = REWARDS.map((r) => r.id);
+  const landscape = { spots: {}, announced: Array.isArray(announced) ? known.filter((id) => announced.includes(id)) : [] };
+  for (const id of known) {
+    const spot = normalizeSpot(spots && spots[id]);
+    if (spot) landscape.spots[id] = spot;
+  }
+  return landscape;
 }
 
 export function normalizeState(raw) {
@@ -170,11 +193,13 @@ export function normalizeState(raw) {
   s.daylight = s.daylight !== false;
   s.seasons = s.seasons !== false;
   s.wildlife = s.wildlife !== false;
+  s.rewards = s.rewards !== false;
 
   const sessions = Array.isArray(raw.sessions)
     ? raw.sessions.map(normalizeSession).filter(Boolean)
     : [];
-  assignSpots(sessions);
+  const landscape = normalizeLandscape(raw.landscape);
+  assignSpots({ settings: s, sessions, landscape });
   const totalMinutes = sessions.reduce((sum, x) => sum + x.minutes, 0);
   const unlocked = SPECIES_LIST.filter((sp) => totalMinutes >= sp.need * 60).map((sp) => sp.id);
   if (!unlocked.includes(s.species)) s.species = unlocked[0] || 'eiche';
@@ -199,7 +224,7 @@ export function normalizeState(raw) {
     }
   }
 
-  return { version: 1, settings: s, sessions, unlockedSpecies: unlocked, active };
+  return { version: 1, settings: s, sessions, unlockedSpecies: unlocked, landscape, active };
 }
 
 export class App {
@@ -247,6 +272,11 @@ export class App {
     this.renderAll();
     this.startTicker();
     this.broadcast();
+    const news = this.takeRewardNews(); // Nach einem Update ist oft schon etwas erreicht.
+    if (news) {
+      this.save();
+      this.showToast(news);
+    }
 
     document.addEventListener('pointerdown', () => initAudio(), { once: true });
     document.addEventListener('visibilitychange', () => {
@@ -379,13 +409,15 @@ export class App {
       this.confirmEnd = false;
 
       const pomodoro = this.state.settings.mode === 'pomodoro' && a.mode === 'pomodoro';
+      const news = this.takeRewardNews();
+      const withNews = (text) => (news ? `${text} ${news}` : text);
       const milestone = restore ? '' : this.streakMilestoneToast(streakBefore, streakAfter);
       if (pomodoro && !restore) {
         this.startBreak(a.species, a.seed);
-        this.showToast(milestone || `Baum gepflanzt · ${formatMinutes(minutes)}. Pause startet.`, true);
+        this.showToast(withNews(milestone || `Baum gepflanzt · ${formatMinutes(minutes)}. Pause startet.`), true);
         this.notify('Baum gepflanzt', `${formatMinutes(minutes)} gelernt. Zeit für eine Pause.`);
       } else {
-        this.showToast(milestone || `Baum gepflanzt · ${formatMinutes(minutes)}.`, true);
+        this.showToast(withNews(milestone || `Baum gepflanzt · ${formatMinutes(minutes)}.`), true);
         this.notify('Baum gepflanzt', `Du hast ${formatMinutes(minutes)} gelernt.`);
       }
     } else {
@@ -399,6 +431,17 @@ export class App {
     this.save();
     this.renderAll();
     this.broadcast();
+  }
+
+  // Text zu noch nicht gemeldeten Belohnungen; jede wird nur einmal genannt.
+  takeRewardNews() {
+    const { settings, sessions, landscape } = this.state;
+    if (!settings.rewards) return '';
+    const fresh = earnedRewards(sumMinutes(sessions)).filter((id) => (
+      !landscape.announced.includes(id) && (id !== 'reh' || settings.wildlife)
+    ));
+    landscape.announced.push(...fresh);
+    return rewardNews(fresh);
   }
 
   streakMilestoneToast(before, after) {
@@ -458,6 +501,9 @@ export class App {
     this.editor = new ForestEditor({
       host,
       sessions: () => this.state.sessions,
+      things: () => gridThings(this.state),
+      landscape: () => this.state.landscape,
+      settle: () => assignSpots(this.state),
       render: () => this.renderWald(),
       save: () => this.save()
     });
@@ -492,9 +538,12 @@ export class App {
     this.$('waldEditBar')?.classList.toggle('hidden', !editing);
     const hint = this.$('waldEditHint');
     if (hint) {
-      hint.textContent = this.editor?.selected
-        ? 'Wähle ein Feld. Ist es belegt, tauschen die Bäume den Platz.'
-        : 'Ziehe einen Baum auf ein Feld oder klicke ihn an.';
+      const selected = this.editor?.selected;
+      const things = gridThings(this.state).map((t) => REWARDS.find((r) => r.id === t.id).name);
+      if (this.editor?.refused) hint.textContent = 'Dort ist kein Platz. Bank und Teich brauchen freie Felder.';
+      else if (selected && selected[0] === '@') hint.textContent = 'Wähle ein freies Feld.';
+      else if (selected) hint.textContent = 'Wähle ein Feld. Ist es belegt, tauschen die Bäume den Platz.';
+      else hint.textContent = `Ziehe einen Baum${things.length ? ` (oder ${things.join(' und ')})` : ''} auf ein Feld oder klicke ihn an.`;
     }
     const undo = this.$('waldUndoBtn');
     if (undo) undo.disabled = !this.editor?.history.length;
@@ -521,6 +570,11 @@ export class App {
     line('span', formatDateTimeDE(session.endedAt));
     line('span', `${formatDurationDE(session.minutes)} gelernt`);
     line('small', stageLabel(session.minutes));
+    if (this.state.settings.rewards) {
+      const { longest, jubilees } = specialTrees(this.state.sessions);
+      if (longest === session.id) line('em', 'Deine längste Session');
+      if (jubilees.has(session.id)) line('em', `Dein ${jubilees.get(session.id)}. Baum`);
+    }
     scene.append(card);
 
     // Über dem Baum; ist dort kein Platz, daneben. Immer innerhalb der Szene.
@@ -551,7 +605,7 @@ export class App {
       meadowStage: meadowStageForMinutes(minutes),
       completed
     });
-    assignSpots(this.state.sessions);
+    assignSpots(this.state);
     this.freshTree = { id: this.state.sessions[this.state.sessions.length - 1].id, shownAt: null };
     this.syncUnlocks();
   }
@@ -811,6 +865,9 @@ export class App {
         wildlife: this.state.settings.wildlife,
         still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         streak: stats.streak,
+        rewards: this.state.settings.rewards
+          ? { earned: earnedRewards(stats.totalMinutes), spots: this.state.landscape.spots }
+          : null,
         grow: this.growingTree(),
         edit: this.editor?.active ? { selected: this.editor.selected } : null
       });
@@ -850,6 +907,28 @@ export class App {
         </div>`;
       }).join('');
     }
+    this.renderRewards(stats.totalMinutes);
+  }
+
+  renderRewards(totalMinutes) {
+    const enabled = this.state.settings.rewards;
+    const goal = this.$('nextGoal');
+    if (goal) {
+      const next = nextGoal(totalMinutes, enabled);
+      goal.textContent = next ? `Nächstes Ziel: ${next.name} · noch ${formatMinutes(next.missing)}` : 'Alles freigeschaltet';
+    }
+    const note = this.$('rewardsNote');
+    if (note) note.textContent = enabled ? 'wachsen mit deiner Lernzeit' : 'in den Einstellungen ausgeschaltet';
+    const grid = this.$('rewardsGrid');
+    if (!grid) return;
+    const earned = earnedRewards(totalMinutes);
+    grid.innerHTML = REWARDS.map((r) => {
+      const has = earned.includes(r.id);
+      return `<div class="sp${has ? '' : ' locked'}">
+          ${rewardIcon(r.id)}
+          <div><div class="sp-name">${escapeHTML(r.name)}</div><div class="sp-meta">${has ? 'freigeschaltet' : `${r.need} Std ${LOCK_ICON}`}</div></div>
+        </div>`;
+    }).join('');
   }
 
   renderStats() {
@@ -914,7 +993,7 @@ export class App {
     if (sound) sound.checked = s.sound;
     const christmas = this.$('christmasToggle');
     if (christmas) christmas.checked = s.christmas;
-    for (const name of ['daylight', 'seasons', 'wildlife']) {
+    for (const name of ['daylight', 'seasons', 'wildlife', 'rewards']) {
       const toggle = this.$(name + 'Toggle');
       if (toggle) toggle.checked = s[name];
     }
@@ -1220,12 +1299,15 @@ export class App {
       if (sound.checked) playBell();
     });
 
-    for (const name of ['daylight', 'seasons', 'wildlife']) {
+    for (const name of ['daylight', 'seasons', 'wildlife', 'rewards']) {
       const toggle = this.$(name + 'Toggle');
       if (toggle) toggle.addEventListener('change', () => {
         this.state.settings[name] = toggle.checked;
+        const news = this.takeRewardNews();
+        assignSpots(this.state); // Bank und Teich brauchen wieder ein freies Feld.
         this.save();
         this.renderWald();
+        if (news) this.showToast(news);
       });
     }
 

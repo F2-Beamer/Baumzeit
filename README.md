@@ -15,6 +15,7 @@ Ruhiger Fokus-Timer für Windows 11: Während des Lernens wächst ein Baum live 
 - **Waldansicht** als großes Wald-Bild mit allen Bäumen auf festen Plätzen, Info-Kärtchen je Baum (Überfahren oder Klick), plus Tagesverlauf
 - **Tageszeit und Jahreszeiten** im Wald: Sonne, Abendrot, Mond und Sterne nach Uhrzeit; Blüte, Herbstlaub und kahle Bäume nach Monat
 - **Tiere und Wind**: passende Tiere je nach Jahres- und Tageszeit, wiegendes Gras, treibende Blätter – alles einzeln abschaltbar
+- **Belohnungen** nach Lernzeit: Bach (10 Std), Bank (30 Std), Teich (50 Std) und Reh (100 Std); Laterne an der längsten Session, Holzschilder an Jubiläumsbäumen
 - **Umpflanzen**: Bäume auf einem Raster per Ziehen oder Klick selbst platzieren, mit Rückgängig und automatischer Anordnung
 - **Weihnachtszeit** (1.–26. Dezember): Christbaum rechts neben dem Wald, täglich abwechselnd Kerze und Kugel, Stern ab dem 24., Winterlook mit Schnee – per Schalter in den Einstellungen
 - **Mini-Modus** (kompakt, immer im Vordergrund) über Titelleisten-Button oder `Strg+M`; **Tray**: Schließen legt die App in den Tray, der Timer läuft weiter
