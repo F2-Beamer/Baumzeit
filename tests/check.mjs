@@ -12,6 +12,7 @@ import { christmasState, christmasTreeSVG, ornamentSlots, ORNAMENT_SLOTS } from 
 import { seasonAt, treeSeason } from '../src/season.js';
 import { lightAt, sunTimes, litColor } from '../src/daylight.js';
 import { animalsFor, openSpot, deerVisits } from '../src/wildlife.js';
+import { birdSpecies, birdVars, birdFlockSVG } from '../src/birds.js';
 import { earnedRewards, nextGoal, rewardNews, specialTrees } from '../src/rewards.js';
 import { layoutForest, moveTree, nearestSpot, spotCenter, resolveSpots, gridRange,
   resolveForest, thingsOnGrid, thingFields, thingBox, canPlaceThing } from '../src/forest-layout.js';
@@ -510,6 +511,27 @@ for (const [month, hour] of [[0, 7], [3, 6], [6, 21], [9, 12], [9, 13]]) {
 assert.ok(!/NaN|undefined/.test(dusk), 'Szene ohne ungültige Werte');
 const plain = forestSceneHTML(before.sessions, { date: clock(6, 10, 12), daylight: true, seasons: true, wildlife: true });
 assert.ok(!/bz-stream|bz-thing|bz-mark|class="bz-flow"/.test(plain), 'Ausgeschaltet: keine Belohnungen');
+}
+
+// --- Vogelarten ---
+assert.deepEqual(['spring', 'summer', 'autumn', 'winter', 'classic'].map(birdSpecies), ['schwalbe', 'schwalbe', 'gans', 'meise', 'schwalbe']);
+const flockIn = (month, hour, options) => forestSceneHTML([session(0, 25)], {
+  date: new Date(2026, month, 20, hour), christmas: false, daylight: true, seasons: true, streak: 15, ...options
+});
+for (const [month, species] of [[3, 'schwalbe'], [6, 'schwalbe'], [9, 'gans'], [0, 'meise']]) {
+  const sky = flockIn(month, 12);
+  assert.ok(sky.includes(`data-birds="${species}"`), `Monat ${month + 1}: ${species}`);
+  assert.equal(birdsFor(sky), 5);
+  assert.ok(!/NaN|undefined/.test(sky), 'Szene ohne ungültige Werte');
+}
+assert.ok(flockIn(0, 12, { seasons: false }).includes('data-birds="schwalbe"'), 'Ohne Jahreszeiten fliegen Schwalben');
+for (const species of ['schwalbe', 'gans', 'meise']) {
+  const noonLight = lightAt(new Date(2026, 6, 20, 12));
+  const duskLight = lightAt(new Date(2026, 6, 20, 21));
+  assert.notEqual(birdVars(species, noonLight), birdVars(species, duskLight), 'Abendlicht färbt die Vögel');
+  const used = birdFlockSVG({ species, count: 5, y: 0, zoom: 1, light: null });
+  const defined = new Set(birdVars(species, null).match(/--b[0-9a-f]{6}/g));
+  assert.ok(used.match(/var\(--b[0-9a-f]{6}\)/g).every((v) => defined.has(v.slice(4, -1))), 'Jede Farbe ist definiert');
 }
 
 console.log('Alle Logikprüfungen bestanden.');

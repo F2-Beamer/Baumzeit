@@ -1,5 +1,19 @@
 # Release Notes – Baumzeit
 
+## v0.8.1 (22.12.2026) – Schönere Vögel
+
+### Geändert
+- **Vögel passend zur Jahreszeit:** Rauchschwalben im Frühling und Sommer, Wildgänse in V-Formation im Herbst, Blaumeisen im Winter. Sind die Jahreszeiten ausgeschaltet, fliegen immer Schwalben.
+- Die Flügel schlagen sichtbar auf und ab, je nach Art schnell mit Gleitpausen oder ruhig und gleichmäßig.
+- Die Vögel nehmen das Morgen- und Abendlicht an.
+
+### Hinweis
+- Die Stufen bleiben: 3 Vögel ab 5, 4 ab 10 und 5 ab 15 Lerntagen. Nachts schlafen sie.
+
+### Artefakte
+- Installer: `Baumzeit_0.8.1_x64-setup.exe`
+- Portable: `Baumzeit-portable-0.8.1.exe`
+
 ## v0.8.0 (22.12.2026) – Belohnungen
 
 ### Neu

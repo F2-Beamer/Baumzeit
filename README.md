@@ -37,7 +37,7 @@ Ruhiger Fokus-Timer für Windows 11: Während des Lernens wächst ein Baum live 
 
 Der Streak zählt **Lerntage**, nicht Kalendertage. Ein Tag mit mindestens einer abgeschlossenen Session zählt einmal. Pausentage erhöhen die Zahl nicht und brechen den Streak nur, wenn in den 7 Tagen bis einschließlich des Pausentags weniger als 5 Lerntage liegen. So sind bis zu 2 Pausentage in Folge möglich; vor den ersten 5 Lerntagen gibt es noch keine Toleranz. Heute bleibt offen, bis der Tag vorbei ist.
 
-Ab 5 Lerntagen erscheinen 3 Vögel in der Wald-Ansicht, ab 10 Lerntagen 4 und ab 15 Lerntagen 5. Fällt der Streak unter 5, verschwinden sie wieder.
+Ab 5 Lerntagen erscheinen 3 Vögel in der Wald-Ansicht, ab 10 Lerntagen 4 und ab 15 Lerntagen 5: Schwalben im Frühling und Sommer, Wildgänse im Herbst, Blaumeisen im Winter. Fällt der Streak unter 5, verschwinden sie wieder.
 
 ## Entwicklung
 

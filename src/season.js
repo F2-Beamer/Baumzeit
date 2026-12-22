@@ -53,7 +53,7 @@ export function treeLook(species, base, season) {
 
 const SUMMER_GROUND = {
   hillFar: '#c4d8bf', hillNear: '#a9c4a3', groundA: '#b3cb8f', groundB: '#85a864',
-  grass: '#6f9653', grassLight: '#c3d89c', bird: '#33413a'
+  grass: '#6f9653', grassLight: '#c3d89c'
 };
 
 /** Feste Bodenfarben, unabhängig vom Hell/Dunkel-Thema. */
@@ -62,15 +62,15 @@ export const GROUND = {
   summer: SUMMER_GROUND,
   spring: {
     hillFar: '#cbe0bd', hillNear: '#aed09b', groundA: '#bfdb8e', groundB: '#8dbb62',
-    grass: '#6fa24c', grassLight: '#d3ea9f', bird: '#33413a'
+    grass: '#6fa24c', grassLight: '#d3ea9f'
   },
   autumn: {
     hillFar: '#dccdb0', hillNear: '#c7ad84', groundA: '#cfc07f', groundB: '#a99a58',
-    grass: '#94843f', grassLight: '#dccb88', bird: '#40382f'
+    grass: '#94843f', grassLight: '#dccb88'
   },
   winter: {
     hillFar: '#dde9f3', hillNear: '#c9dae7', groundA: '#f7fbfe', groundB: '#dfeaf3',
-    grass: '#b3a67e', grassLight: '#c9bf9c', bird: '#3a4a52'
+    grass: '#b3a67e', grassLight: '#c9bf9c'
   }
 };
 
