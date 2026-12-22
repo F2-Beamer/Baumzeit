@@ -1,5 +1,25 @@
 # Release Notes – Baumzeit
 
+## v0.9.0 (22.12.2026) – Längere Statistik, Export und Import
+
+### Neu
+- **Statistik für Monat und Jahr:** Balken für jeden Tag des Monats, das Jahr als Kalender mit eingefärbten Lerntagen. Mit den Pfeilen blätterst du zurück bis zur ersten Session.
+- **Exportieren:** speichert den ganzen Wald samt Einstellungen in eine Datei, zum Sichern oder für einen anderen PC.
+- **Importieren:** ersetzt den Wald durch den aus einer Datei. Vorher siehst du beide Stände im Vergleich, und der bisherige wird gesichert.
+
+### Hinweis
+- Die Knöpfe findest du in den Einstellungen beim Speicherort.
+- Während ein Timer läuft, ist kein Import möglich. „Mit Windows starten“ bleibt so, wie es auf dem jeweiligen PC eingestellt ist.
+- Die letzten 3 Sicherungen vor einem Import liegen im Ordner `backups` als `vor-import-….json`. Zurück geht es, indem du eine davon importierst.
+
+### Intern
+- Tests und Build laufen auf GitHub bei jedem Push.
+- `app.js` ist auf mehrere Dateien aufgeteilt, ohne Änderung am Verhalten.
+
+### Artefakte
+- Installer: `Baumzeit_0.9.0_x64-setup.exe`
+- Portable: `Baumzeit-portable-0.9.0.exe`
+
 ## v0.8.1 (22.12.2026) – Schönere Vögel
 
 ### Geändert

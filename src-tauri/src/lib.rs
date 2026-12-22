@@ -7,6 +7,7 @@ use chrono::Local;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 
 /// Beim Schließen des Hauptfensters in den Tray legen (per Einstellung änderbar).
 static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(true);
@@ -41,27 +42,32 @@ fn backups_dir() -> PathBuf {
     data_dir().join("backups")
 }
 
-fn is_backup_file(path: &Path) -> bool {
+fn has_backup_name(path: &Path, prefix: &str) -> bool {
     path.is_file()
         && path
             .file_name()
             .and_then(|name| name.to_str())
-            .map(|name| name.starts_with(BACKUP_PREFIX) && name.ends_with(BACKUP_SUFFIX))
+            .map(|name| name.starts_with(prefix) && name.ends_with(BACKUP_SUFFIX))
             .unwrap_or(false)
 }
 
-/// Alle Backups, aufsteigend nach dem Zeitstempel im Dateinamen.
-fn backup_files() -> Vec<PathBuf> {
+/// Dateien im Backup-Ordner mit diesem Anfang, aufsteigend nach dem Zeitstempel im Namen.
+fn files_with_prefix(prefix: &str) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(backups_dir()) else {
         return Vec::new();
     };
     let mut files: Vec<PathBuf> = entries
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())
-        .filter(|path| is_backup_file(path))
+        .filter(|path| has_backup_name(path, prefix))
         .collect();
     files.sort();
     files
+}
+
+/// Die automatischen Backups.
+fn backup_files() -> Vec<PathBuf> {
+    files_with_prefix(BACKUP_PREFIX)
 }
 
 fn newest_backup_age_secs() -> Option<u64> {
@@ -157,14 +163,14 @@ fn load_state() -> Result<Option<String>, String> {
 
 const MAX_STATE_BYTES: usize = 2 * 1024 * 1024;
 
-#[tauri::command]
-fn save_state(state: String) -> Result<(), String> {
+/// Prüft Größe und Aufbau, bevor ein Zustand geschrieben oder übernommen wird.
+fn check_state(state: &str) -> Result<(), String> {
     if state.len() > MAX_STATE_BYTES {
         return Err("Zustand ist zu groß".to_string());
     }
     // Sicherheitsnetz: nur gültiges, plausibles JSON auf die Platte schreiben.
     let value: serde_json::Value =
-        serde_json::from_str(&state).map_err(|e| format!("Ungültiger Zustand: {e}"))?;
+        serde_json::from_str(state).map_err(|e| format!("Ungültiger Zustand: {e}"))?;
     let obj = value
         .as_object()
         .ok_or_else(|| "Ungültiger Zustand: Root muss ein Objekt sein".to_string())?;
@@ -193,7 +199,12 @@ fn save_state(state: String) -> Result<(), String> {
             return Err("Ungültiger Zustand: unlockedSpecies muss ein Array sein".to_string());
         }
     }
+    Ok(())
+}
 
+#[tauri::command]
+fn save_state(state: String) -> Result<(), String> {
+    check_state(&state)?;
     let dir = data_dir();
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = state_file();
@@ -203,6 +214,99 @@ fn save_state(state: String) -> Result<(), String> {
     backup_before_save(&path);
     fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+// ---------- Export und Import ----------
+// Die Dialoge öffnet nur Rust; die Oberfläche braucht dafür keine eigenen Rechte
+// und kann keine Pfade vorgeben.
+
+/// Sicherungen vor einem Import. Der eigene Name hält sie aus der stündlichen Kette heraus.
+const IMPORT_BACKUP_PREFIX: &str = "vor-import-";
+const IMPORT_BACKUP_KEEP: usize = 3;
+
+/// Liest eine Exportdatei; ein BOM am Anfang wird entfernt.
+fn read_import_file(path: &Path) -> Result<String, String> {
+    let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if size > MAX_STATE_BYTES as u64 {
+        return Err("Die Datei ist zu groß".to_string());
+    }
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let raw = String::from_utf8(bytes).unwrap_or_default();
+    let raw = raw.trim_start_matches('\u{feff}').to_string();
+    if !is_valid_state(&raw) {
+        return Err("Das ist keine Wald-Datei von Baumzeit".to_string());
+    }
+    check_state(&raw)?;
+    // Ohne Sessions wäre jede beliebige JSON-Datei ein „leerer Wald“.
+    let has_sessions = serde_json::from_str::<serde_json::Value>(&raw)
+        .map(|value| value.get("sessions").is_some_and(|v| v.is_array()))
+        .unwrap_or(false);
+    if !has_sessions {
+        return Err("Die Datei enthält keinen Wald".to_string());
+    }
+    Ok(raw)
+}
+
+/// Fragt nach einem Ziel und schreibt den Zustand dorthin. None: abgebrochen.
+#[tauri::command]
+async fn export_state(
+    window: tauri::WebviewWindow,
+    state: String,
+    name: String,
+) -> Result<Option<String>, String> {
+    check_state(&state)?;
+    let Some(target) = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Wald exportieren")
+        .set_file_name(name)
+        .add_filter("Baumzeit-Wald", &["json"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = target.into_path().map_err(|e| e.to_string())?;
+    fs::write(&path, state.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// Lässt eine Datei auswählen und liefert ihren geprüften Inhalt. None: abgebrochen.
+#[tauri::command]
+async fn pick_import(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    let Some(source) = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Wald importieren")
+        .add_filter("Baumzeit-Wald", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = source.into_path().map_err(|e| e.to_string())?;
+    read_import_file(&path).map(Some)
+}
+
+/// Sichert den bisherigen Stand vor einem Import und liefert den Dateinamen.
+/// Leer, wenn es noch keinen Stand gibt.
+#[tauri::command]
+fn backup_before_import() -> Result<String, String> {
+    let source = state_file();
+    if !source.exists() {
+        return Ok(String::new());
+    }
+    let dir = backups_dir();
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let stamp = Local::now().format("%Y-%m-%d_%H-%M-%S");
+    let name = format!("{IMPORT_BACKUP_PREFIX}{stamp}{BACKUP_SUFFIX}");
+    fs::copy(&source, dir.join(&name)).map_err(|e| e.to_string())?;
+
+    let files = files_with_prefix(IMPORT_BACKUP_PREFIX);
+    for old in files.iter().rev().skip(IMPORT_BACKUP_KEEP) {
+        let _ = fs::remove_file(old);
+    }
+    Ok(name)
 }
 
 #[tauri::command]
@@ -323,6 +427,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -331,6 +436,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_state,
             save_state,
+            export_state,
+            pick_import,
+            backup_before_import,
             data_path,
             open_data_folder,
             show_main,

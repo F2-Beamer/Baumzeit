@@ -1,6 +1,6 @@
 [package]
 name = "baumzeit"
-version = "0.8.1"
+version = "0.9.0"
 description = "Baumzeit â€“ ruhiger Fokus-Timer mit wachsendem Wald"
 authors = ["Baumzeit"]
 edition = "2021"
@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }

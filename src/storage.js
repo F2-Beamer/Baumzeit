@@ -34,6 +34,22 @@ export async function saveState(state) {
   window.localStorage.setItem(FALLBACK_KEY, payload);
 }
 
+/** Fragt nach einem Ziel und schreibt die Exportdatei; null bei Abbruch. */
+export function exportState(payload, name) {
+  return invoke('export_state', { state: payload, name });
+}
+
+/** Lässt eine Exportdatei wählen und liefert ihren Inhalt; null bei Abbruch. */
+export async function pickImport() {
+  const raw = await invoke('pick_import');
+  return raw ? JSON.parse(raw) : null;
+}
+
+/** Sichert wald.json vor einem Import; liefert den Namen der Sicherung. */
+export function backupBeforeImport() {
+  return invoke('backup_before_import');
+}
+
 export async function getDataPath() {
   if (hasTauri) {
     try {

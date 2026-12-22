@@ -124,6 +124,54 @@ export function computeStats(sessions, now = new Date()) {
   };
 }
 
+// Alle Tage von from bis ausschließlich to. Schrittweise über das Datum statt über
+// 24 Stunden, damit die Zeitumstellung keinen Tag verschluckt.
+function daysBetween(byDay, from, to, now) {
+  const today = dayKey(now);
+  const days = [];
+  for (const d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
+    const key = dayKey(d);
+    days.push({ key, date: new Date(d), minutes: byDay.get(key) || 0, today: key === today, future: key > today });
+  }
+  return days;
+}
+
+/** Alle Tage eines Monats (month: 0–11). */
+export function monthDays(byDay, year, month, now = new Date()) {
+  return daysBetween(byDay, new Date(year, month, 1), new Date(year, month + 1, 1), now);
+}
+
+/** Alle Tage eines Jahres. */
+export function yearDays(byDay, year, now = new Date()) {
+  return daysBetween(byDay, new Date(year, 0, 1), new Date(year + 1, 0, 1), now);
+}
+
+export function sumDays(days) {
+  return {
+    minutes: days.reduce((sum, d) => sum + d.minutes, 0),
+    learningDays: days.filter((d) => d.minutes > 0).length
+  };
+}
+
+/** Farbstufe im Jahreskalender: 0 keine, 1 unter 30 Min, 2 ab 30, 3 ab 60, 4 ab 120. */
+export function heatLevel(minutes) {
+  if (minutes <= 0) return 0;
+  return 1 + [30, 60, 120].filter((limit) => minutes >= limit).length;
+}
+
+/**
+ * Blättert um step Monate bzw. Jahre. Liefert null vor der ersten Session und in der Zukunft.
+ * @param {{year: number, month: number}} at
+ */
+export function shiftPeriod(byDay, range, at, step, now = new Date()) {
+  const index = (year, month) => (range === 'year' ? year : year * 12 + month);
+  const first = [...byDay.keys()].reduce((min, key) => (key < min ? key : min), dayKey(now));
+  const [firstYear, firstMonth] = first.split('-').map(Number);
+  const target = index(at.year, at.month) + step;
+  if (target < index(firstYear, firstMonth - 1) || target > index(now.getFullYear(), now.getMonth())) return null;
+  return range === 'year' ? { year: target, month: at.month } : { year: Math.floor(target / 12), month: target % 12 };
+}
+
 export function groupSessionsByDay(sessions, limit = 30) {
   const valid = validSessions(sessions);
   const groups = new Map();
@@ -149,6 +197,7 @@ export function groupSessionsByDay(sessions, limit = 30) {
 
 const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const WEEKDAYS_SHORT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 export function formatDayHeading(date, now = new Date()) {
@@ -163,6 +212,14 @@ export function formatDayHeading(date, now = new Date()) {
 export function formatDateShort(date) {
   const d = new Date(date);
   return `${d.getDate()}. ${MONTHS_SHORT[d.getMonth()]}`;
+}
+
+export function monthName(month) {
+  return MONTHS[month];
+}
+
+export function monthShort(month) {
+  return MONTHS_SHORT[month];
 }
 
 export function weekdayShort(date) {

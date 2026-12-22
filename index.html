@@ -157,9 +157,23 @@
         </div>
 
         <div class="card chart-card">
-          <div class="card-head"><span class="card-title">Letzte 7 Tage</span><span class="card-sub">Lernzeit pro Tag</span></div>
-          <div class="chart" id="chart"></div>
-          <div class="chart-labels" id="chartLabels"></div>
+          <div class="card-head chart-head">
+            <div>
+              <span class="card-title" id="statsTitle" aria-live="polite">Letzte 7 Tage</span>
+              <span class="pager hidden" id="statsPager">
+                <button class="btn-small" id="statsPrev" type="button" aria-label="Zurück" title="Zurück">‹</button>
+                <button class="btn-small" id="statsNext" type="button" aria-label="Weiter" title="Weiter">›</button>
+              </span>
+            </div>
+            <div class="seg" id="statsRange" role="group" aria-label="Zeitraum">
+              <button class="seg-btn active" type="button" data-range="week">7 Tage</button>
+              <button class="seg-btn" type="button" data-range="month">Monat</button>
+              <button class="seg-btn" type="button" data-range="year">Jahr</button>
+            </div>
+          </div>
+          <div class="chart" id="chart" role="img" aria-label="Lernzeit pro Tag"></div>
+          <div class="chart-labels" id="chartLabels" aria-hidden="true"></div>
+          <div class="hidden" id="yearChart" role="img"></div>
           <div class="stats-note" id="statsStreakNote"></div>
         </div>
       </section>
@@ -259,6 +273,13 @@
               <div style="min-width:0"><div class="row-label">Speicherort</div><div class="path-box" id="dataPath" style="margin-top:6px">%APPDATA%\Baumzeit\wald.json</div></div>
               <div class="row-control"><button class="btn-small" id="openFolderBtn" data-open-folder>Ordner öffnen</button></div>
             </div>
+            <div class="row" id="transferRow">
+              <div><div class="row-label">Wald sichern oder umziehen</div><div class="row-desc">Exportiert alles in eine Datei; Importieren ersetzt den Wald auf diesem PC</div></div>
+              <div class="row-control transfer-buttons">
+                <button class="btn-small" id="exportBtn" type="button">Exportieren</button>
+                <button class="btn-small" id="importBtn" type="button">Importieren</button>
+              </div>
+            </div>
             <div class="row">
               <div><div class="row-label">Mini-Modus</div><div class="row-desc">Kleines Fenster mit Baum und Restzeit</div></div>
               <div class="row-control"><button class="btn-small" id="openMiniBtn">Öffnen</button></div>
@@ -282,7 +303,7 @@
             </div>
             <div class="help-item">
               <div class="help-title">Baum &amp; Wald</div>
-              <p>Der Baum wächst in 60 Minuten voll aus. Danach wächst bis 120 Minuten eine Blumenwiese um den Baum. Nach dem Ende wird er gepflanzt – die Größe im Wald richtet sich nach der tatsächlichen Lernzeit. Der Wald folgt Uhrzeit und Jahreszeit: Im Winter sind Laubbäume kahl, im Frühling blühen die Kirschen, und je nach Tageszeit zeigen sich andere Tiere. Das lässt sich in den Einstellungen abschalten. Im Wald behält jeder Baum seinen festen Platz; über „Umpflanzen“ ziehst du ihn auf ein anderes Feld. Fahre mit der Maus über einen Baum, um Art, Datum und Lernzeit zu sehen; ein Klick heftet das Kärtchen an. Mit der gesamten Lernzeit kommen ein Bach (10 Std), eine Bank (30 Std), ein Teich (50 Std) und ein Reh (100 Std) dazu; Bank und Teich kannst du ebenfalls umpflanzen. Die Laterne steht bei deiner längsten Session, Holzschilder zeigen den 1., 10., 50., 100. und jeden weiteren 100. Baum. Der Verlauf unter der Waldszene zeigt die letzten 4 Lerntage.</p>
+              <p>Der Baum wächst in 60 Minuten voll aus. Danach wächst bis 120 Minuten eine Blumenwiese um den Baum. Nach dem Ende wird er gepflanzt – die Größe im Wald richtet sich nach der tatsächlichen Lernzeit. Der Wald folgt Uhrzeit und Jahreszeit: Im Winter sind Laubbäume kahl, im Frühling blühen die Kirschen, und je nach Tageszeit zeigen sich andere Tiere. Das lässt sich in den Einstellungen abschalten. Im Wald behält jeder Baum seinen festen Platz; über „Umpflanzen“ ziehst du ihn auf ein anderes Feld. Fahre mit der Maus über einen Baum, um Art, Datum und Lernzeit zu sehen; ein Klick heftet das Kärtchen an. Mit der gesamten Lernzeit kommen ein Bach (10 Std), eine Bank (30 Std), ein Teich (50 Std) und ein Reh (100 Std) dazu; Bank und Teich kannst du ebenfalls umpflanzen. Die Laterne steht bei deiner längsten Session, Holzschilder zeigen den 1., 10., 50., 100. und jeden weiteren 100. Baum. Der Verlauf unter der Waldszene zeigt die letzten 4 Lerntage. Im Tab „Statistik“ siehst du deine Lernzeit für 7 Tage, einen Monat oder ein ganzes Jahr.</p>
             </div>
             <div class="help-item">
               <div class="help-title">Pomodoro oder frei</div>
@@ -370,6 +391,22 @@
     <button class="mini-close" id="miniClose" title="Mini-Modus schließen" aria-label="Mini-Modus schließen">×</button>
   </div>
 </div>
+
+  <dialog class="ask" id="importDialog" aria-labelledby="importTitle">
+    <form method="dialog">
+      <h2 id="importTitle">Wald ersetzen?</h2>
+      <dl>
+        <dt>Jetzt</dt><dd id="importNow"></dd>
+        <dt>Aus der Datei</dt><dd id="importFile"></dd>
+      </dl>
+      <p class="hidden" id="importSkipped"></p>
+      <p>Dein jetziger Wald wird vorher im Ordner „backups“ gesichert. Du bekommst ihn zurück, indem du diese Sicherung importierst.</p>
+      <div class="ask-actions">
+        <button class="btn-small" value="" autofocus>Abbrechen</button>
+        <button class="btn-small primary" value="ok">Wald ersetzen</button>
+      </div>
+    </form>
+  </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

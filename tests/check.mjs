@@ -8,6 +8,8 @@ import {
   treeSVG, stageForMinutes, meadowStageForMinutes, heightForMinutes, stageForProgress, SPECIES_LIST
 } from '../src/trees.js';
 import { normalizeState } from '../src/app.js';
+import { exportPayload, exportName, prepareImport } from '../src/state.js';
+import { monthDays, yearDays, sumDays, heatLevel, shiftPeriod } from '../src/stats.js';
 import { christmasState, christmasTreeSVG, ornamentSlots, ORNAMENT_SLOTS } from '../src/christmas.js';
 import { seasonAt, treeSeason } from '../src/season.js';
 import { lightAt, sunTimes, litColor } from '../src/daylight.js';
@@ -532,6 +534,58 @@ for (const species of ['schwalbe', 'gans', 'meise']) {
   const used = birdFlockSVG({ species, count: 5, y: 0, zoom: 1, light: null });
   const defined = new Set(birdVars(species, null).match(/--b[0-9a-f]{6}/g));
   assert.ok(used.match(/var\(--b[0-9a-f]{6}\)/g).every((v) => defined.has(v.slice(4, -1))), 'Jede Farbe ist definiert');
+}
+
+// --- Monat und Jahr ---
+{
+  const on = (y, m, d, minutes, hour = 12) => ({ id: `${y}-${m}-${d}-${hour}`, minutes, species: 'eiche', seed: 1, endedAt: new Date(y, m, d, hour).toISOString() });
+  const now = new Date(2026, 11, 22, 18);
+  const { byDay } = computeStats([
+    on(2025, 10, 30, 20), on(2025, 11, 31, 45, 23), on(2026, 0, 1, 25, 0), on(2026, 2, 29, 60, 2), on(2026, 2, 29, 30, 4),
+    on(2026, 9, 25, 120, 1), on(2026, 11, 22, 10)
+  ], now);
+  const january = monthDays(byDay, 2026, 0, now);
+  assert.equal(january.length, 31);
+  assert.deepEqual(sumDays(january), { minutes: 25, learningDays: 1 }, 'Silvester zählt nicht zum Januar');
+  assert.equal(monthDays(byDay, 2024, 1, now).length, 29, 'Schaltjahr');
+  assert.equal(monthDays(byDay, 2026, 1, now).length, 28);
+  // Monate mit Zeitumstellung: kein Tag fehlt oder erscheint doppelt.
+  for (const [month, day, minutes] of [[2, 29, 90], [9, 25, 120]]) {
+    const days = monthDays(byDay, 2026, month, now);
+    assert.deepEqual(days.map((d) => d.date.getDate()), Array.from({ length: 31 }, (_, i) => i + 1));
+    assert.equal(days[day - 1].minutes, minutes);
+  }
+  const year = yearDays(byDay, 2026, now);
+  assert.equal(year.length, 365);
+  assert.equal(yearDays(byDay, 2024, now).length, 366);
+  assert.deepEqual(sumDays(year), { minutes: 245, learningDays: 4 });
+  assert.equal(year.filter((d) => d.today).length, 1);
+  assert.equal(year.filter((d) => d.future).length, 9, 'Nach dem 22. Dezember bleiben 9 Tage');
+  assert.deepEqual([0, 1, 29, 30, 59, 60, 119, 120, 600].map(heatLevel), [0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(shiftPeriod(byDay, 'month', { year: 2026, month: 0 }, -1, now), { year: 2025, month: 11 }, 'Über den Jahreswechsel');
+  assert.deepEqual(shiftPeriod(byDay, 'month', { year: 2025, month: 11 }, 1, now), { year: 2026, month: 0 });
+  assert.equal(shiftPeriod(byDay, 'month', { year: 2025, month: 10 }, -1, now), null, 'Nicht vor die erste Session');
+  assert.equal(shiftPeriod(byDay, 'month', { year: 2026, month: 11 }, 1, now), null, 'Nicht in die Zukunft');
+  assert.equal(shiftPeriod(byDay, 'year', { year: 2026, month: 11 }, -1, now).year, 2025);
+  assert.equal(shiftPeriod(byDay, 'year', { year: 2025, month: 11 }, -1, now), null);
+  assert.equal(shiftPeriod(new Map(), 'month', { year: 2026, month: 11 }, -1, now), null, 'Leerer Wald: kein Blättern');
+
+  // --- Export und Import ---
+  const mine = normalizeState({ settings: { theme: 'dark', autostart: true }, sessions: [on(2026, 0, 1, 25)], active: { phase: 'focus', startedAt: 1, targetMs: 60000 } });
+  assert.ok(mine.active, 'Vorbedingung: Timer läuft');
+  const file = JSON.parse(exportPayload(mine));
+  assert.equal(file.active, null, 'Der laufende Timer wird nicht exportiert');
+  assert.ok(mine.active, 'Export verändert den Zustand nicht');
+  assert.equal(exportName(new Date(2026, 0, 5)), 'baumzeit-wald-2026-01-05.json');
+  const other = normalizeState({ settings: { autostart: false } });
+  const back = prepareImport(file, other);
+  assert.equal(back.skipped, 0);
+  assert.deepEqual(back.state.sessions, mine.sessions, 'Hin und zurück bleibt jeder Baum gleich');
+  assert.deepEqual(back.state.landscape, mine.landscape);
+  assert.equal(back.state.settings.theme, 'dark', 'Einstellungen kommen aus der Datei');
+  assert.equal(back.state.settings.autostart, false, 'Autostart bleibt der des PCs');
+  const oldFile = prepareImport({ version: 1, sessions: [on(2026, 0, 1, 25), { minutes: 'x' }, null], active: { phase: 'focus', startedAt: 1, targetMs: 9 } }, other);
+  assert.deepEqual([oldFile.state.sessions.length, oldFile.skipped, oldFile.state.active], [1, 2, null], 'Alte Datei: Unlesbares wird gezählt, kein Timer');
 }
 
 console.log('Alle Logikprüfungen bestanden.');
