@@ -120,7 +120,16 @@
       <section class="panel" id="panel-wald" aria-label="Wald">
         <div class="section-head">
           <span class="section-title">Dein Wald</span>
-          <span class="chip" id="waldSummary">0 Std · 0 Bäume</span>
+          <div class="wald-tools">
+            <span class="chip" id="waldSummary">0 Std · 0 Bäume</span>
+            <button class="btn-small" id="waldEditBtn" type="button">Umpflanzen</button>
+          </div>
+        </div>
+        <div class="wald-edit hidden" id="waldEditBar">
+          <span class="wald-edit-hint" id="waldEditHint" aria-live="polite"></span>
+          <button class="btn-small" id="waldArrangeBtn" type="button">Automatisch anordnen</button>
+          <button class="btn-small" id="waldUndoBtn" type="button">Rückgängig</button>
+          <button class="btn-small primary" id="waldDoneBtn" type="button">Fertig</button>
         </div>
 
         <div id="waldDays"></div>
@@ -250,7 +259,7 @@
             </div>
             <div class="help-item">
               <div class="help-title">Baum &amp; Wald</div>
-              <p>Der Baum wächst in 60 Minuten voll aus. Danach wächst bis 120 Minuten eine Blumenwiese um den Baum. Nach dem Ende wird er gepflanzt – die Größe im Wald richtet sich nach der tatsächlichen Lernzeit. Im Wald behält jeder Baum seinen festen Platz. Fahre mit der Maus über einen Baum, um Art, Datum und Lernzeit zu sehen; ein Klick heftet das Kärtchen an. Der Verlauf unter der Waldszene zeigt die letzten 4 Lerntage.</p>
+              <p>Der Baum wächst in 60 Minuten voll aus. Danach wächst bis 120 Minuten eine Blumenwiese um den Baum. Nach dem Ende wird er gepflanzt – die Größe im Wald richtet sich nach der tatsächlichen Lernzeit. Im Wald behält jeder Baum seinen festen Platz; über „Umpflanzen“ ziehst du ihn auf ein anderes Feld. Fahre mit der Maus über einen Baum, um Art, Datum und Lernzeit zu sehen; ein Klick heftet das Kärtchen an. Der Verlauf unter der Waldszene zeigt die letzten 4 Lerntage.</p>
             </div>
             <div class="help-item">
               <div class="help-title">Pomodoro oder frei</div>

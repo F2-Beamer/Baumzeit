@@ -2,7 +2,7 @@
 // Reine String-Erzeugung ohne DOM, damit App und Vorschau dieselbe Szene nutzen.
 
 import { treeSVG, stageForMinutes, meadowStageForMinutes, mulberry32 } from './trees.js';
-import { layoutForest, FOREST_CENTER } from './forest-layout.js';
+import { layoutForest, gridRange, spotCenter, FOREST_CENTER } from './forest-layout.js';
 import { groundCover } from './meadow.js';
 import { christmasState, christmasTreeSVG } from './christmas.js';
 
@@ -111,11 +111,25 @@ function growAnimation(elapsed) {
     + ' values="0;1.04;1" keyTimes="0;.7;1" calcMode="spline" keySplines=".2 .7 .3 1;.4 0 .6 1"/>';
 }
 
+// Alle Felder in einem Pfad, damit auch große Wälder schnell bleiben.
+function plantingGrid({ cols, rows }) {
+  let d = '';
+  for (let r = rows[0]; r <= rows[1]; r += 1) {
+    for (let c = cols[0]; c <= cols[1]; c += 1) {
+      const { x, y } = spotCenter({ c, r });
+      d += `M${x - 20} ${y}a20 8 0 1 0 40 0a20 8 0 1 0 -40 0`;
+    }
+  }
+  return `<path class="bz-grid" data-cols="${cols}" data-rows="${rows}" d="${d}"/>`;
+}
+
 /**
  * Wald-Szene.
  * @param {Array} sessions gepflanzte Sessions
- * @param {{date?: Date|number|string, christmas?: boolean, palette?: object, streak?: number, grow?: {id: string, elapsed: number}}} options
+ * @param {{date?: Date|number|string, christmas?: boolean, palette?: object, streak?: number, grow?: {id: string, elapsed: number},
+ *   edit?: {selected: string|null}}} options
  *   grow: frisch gepflanzter Baum, der noch wächst (elapsed in Millisekunden)
+ *   edit: Raster zum Umpflanzen anzeigen
  */
 export function forestSceneHTML(sessions, options = {}) {
   const date = options.date === undefined ? new Date() : new Date(options.date);
@@ -136,9 +150,13 @@ export function forestSceneHTML(sessions, options = {}) {
     .map((s, i) => ({ s, ...spots[i] }))
     .sort((a, b) => a.y - b.y || a.x - b.x);
 
+  const range = options.edit && placed.length ? gridRange(placed.map((p) => p.spot)) : null;
+  const gridFrom = range && spotCenter({ c: range.cols[0], r: range.rows[0] });
+  const gridTo = range && spotCenter({ c: range.cols[1] + 1, r: range.rows[1] });
+
   // Christbaum rechts neben dem Hain, deutlich größer als die Waldbäume.
   const xmasBaseY = groundY + 12;
-  const forestEdge = placed.reduce((edge, p) => Math.max(edge, p.x + 55 * p.scale), 0);
+  const forestEdge = placed.reduce((edge, p) => Math.max(edge, p.x + 55 * p.scale), range ? gridTo.x - 40 : 0);
   const xmasX = placed.length ? Math.max(735, forestEdge + 150) : FOREST_CENTER.x;
   const xmasBox = winter ? { x: xmasX - 100, y: xmasBaseY - 300, w: 200, h: 300 } : null;
 
@@ -153,6 +171,7 @@ export function forestSceneHTML(sessions, options = {}) {
   for (const p of placed) {
     include(p.x - 50 * p.scale, p.y - 132 * p.scale, 100 * p.scale, 136 * p.scale);
   }
+  if (range) include(gridFrom.x - 20, gridFrom.y, gridTo.x - gridFrom.x, gridTo.y - gridFrom.y);
   if (xmasBox) include(xmasBox.x, xmasBox.y, xmasBox.w, xmasBox.h);
 
   minX -= 44;
@@ -185,7 +204,7 @@ export function forestSceneHTML(sessions, options = {}) {
     : '';
 
   // Die Wiese beginnt immer hinter dem hintersten Baum.
-  const horizon = Math.round(Math.min(222, ...placed.slice(0, 1).map((p) => p.y - 14)));
+  const horizon = Math.round(Math.min(222, ...placed.slice(0, 1).map((p) => p.y - 14), ...(range ? [gridFrom.y - 14] : [])));
   const at = (t) => Math.round(vbX + vbW * t);
   const meadowPath = `M${vbX} ${horizon + 4} C${at(0.17)} ${horizon - 12} ${at(0.29)} ${horizon + 8} ${at(0.46)} ${horizon - 2}`
     + ` S${at(0.79)} ${horizon - 12} ${right} ${horizon + 4} V${bottom} H${vbX} Z`;
@@ -222,7 +241,8 @@ export function forestSceneHTML(sessions, options = {}) {
     const growing = options.grow && options.grow.id === s.id;
     const shadow = `<ellipse cx="51" cy="132.4" rx="${stage < 2 ? 9 : 22}" ry="3" fill="#1d2b20" opacity=".2"/>`;
     // Nullpunkt ist der Stammfuß, damit der Baum von dort aus wachsen kann.
-    return `<g class="bz-tree" data-tree="${esc(s.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})">`
+    const chosen = options.edit && options.edit.selected === s.id;
+    return `<g class="bz-tree${chosen ? ' is-selected' : ''}" data-tree="${esc(s.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})">`
       + (growing ? '<g class="bz-grow">' + growAnimation(options.grow.elapsed) : '')
       + `<g transform="translate(-50 -132)">${shadow}${inner}</g>`
       + (growing ? '</g>' : '') + '</g>';
@@ -253,7 +273,7 @@ export function forestSceneHTML(sessions, options = {}) {
     ? `Verschneiter Wald mit ${n} Bäumen${birdLabel} und Weihnachtsbaum`
     : `Wald mit ${n} Bäumen${birdLabel}`;
 
-  const scene = `<div class="forest-scene${winter ? ' winter' : ''}" role="img" aria-label="${esc(label)}">
+  const scene = `<div class="forest-scene${winter ? ' winter' : ''}${range ? ' editing' : ''}" role="img" aria-label="${esc(label)}">
     <svg viewBox="${vbX} ${vbY} ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <style>
         .bz-flake{animation-name:bzFall;animation-timing-function:linear;animation-iteration-count:infinite}
@@ -275,7 +295,9 @@ export function forestSceneHTML(sessions, options = {}) {
       </style>
       ${hills}
       ${birds}
+      ${range ? plantingGrid(range) : ''}
       ${treeGroups}
+      ${range ? '<ellipse class="bz-target" rx="24" ry="10"/>' : ''}
       ${xmasTree}
       ${winter ? flakeField(vbX, vbY, vbW, zoom) : ''}
     </svg>

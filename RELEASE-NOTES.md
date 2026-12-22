@@ -1,5 +1,22 @@
 # Release Notes – Baumzeit
 
+## v0.6.1 (22.12.2026) – Bäume selbst platzieren
+
+### Neu
+- **Umpflanzen:** Über der Wald-Ansicht blendet „Umpflanzen“ ein Raster ein. Bäume lassen sich auf ein Feld ziehen oder erst anklicken und dann setzen; auf einem belegten Feld tauschen beide den Platz.
+- **Rückgängig und automatisch anordnen:** Jeder Schritt lässt sich zurücknehmen, solange das Raster offen ist.
+
+### Geändert
+- Neue Bäume kommen automatisch auf ein freies Feld nahe der Mitte.
+
+### Hinweis
+- Bestehende Bäume rücken beim Umstieg einmalig auf ein Feld im Raster.
+- `wald.json` speichert je Session zusätzlich `spot`. Ältere Versionen können die Datei weiter lesen, verwerfen beim Speichern aber die Plätze.
+
+### Artefakte
+- Installer: `Baumzeit_0.6.1_x64-setup.exe`
+- Portable: `Baumzeit-portable-0.6.1.exe`
+
 ## v0.6.0 (22.12.2026) – Dein Wald als Tagebuch
 
 ### Neu

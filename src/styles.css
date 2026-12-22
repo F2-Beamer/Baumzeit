@@ -380,6 +380,19 @@ input, select { font: inherit; }
 }
 .bz-tree { cursor: pointer; }
 .bz-tree:hover, .bz-tree.is-active { filter: brightness(1.1) saturate(1.08); }
+.forest-scene.editing { user-select: none; }
+.forest-scene.editing .bz-tree { opacity: 0.72; cursor: grab; touch-action: none; }
+.forest-scene.editing .bz-tree:hover { opacity: 0.9; }
+.forest-scene.editing .bz-tree.is-selected { opacity: 1; filter: brightness(1.12); }
+.bz-grid { fill: #fffdf0; fill-opacity: 0.2; stroke: #fffdf0; stroke-opacity: 0.6; stroke-width: 1; }
+.forest-scene.winter .bz-grid { fill: #5d7f95; stroke: #4f7188; }
+.bz-target { display: none; fill: #f2b93b; fill-opacity: 0.45; stroke: #d08e12; stroke-width: 2.5; pointer-events: none; }
+.bz-target.is-on { display: inline; }
+.wald-tools, .wald-edit { display: flex; align-items: center; gap: 8px; }
+.wald-edit { flex-wrap: wrap; margin: 0 2px 10px; }
+.wald-edit.hidden, .btn-small.hidden { display: none; }
+.wald-edit-hint { flex: 1 1 240px; font-size: 12px; color: var(--text-soft); }
+.btn-small:disabled { opacity: 0.5; cursor: default; }
 .tree-card {
   position: absolute;
   display: grid;

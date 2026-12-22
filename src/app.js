@@ -4,6 +4,8 @@ import {
   SPECIES, SPECIES_LIST, treeSVG, stageForMinutes, meadowStageForMinutes
 } from './trees.js';
 import { forestSceneHTML } from './forest.js';
+import { ForestEditor } from './forest-editor.js';
+import { normalizeSpot, resolveSpots } from './forest-layout.js';
 import {
   computeStats, groupSessionsByDay, formatDayHeading, formatDateShort,
   weekdayShort, formatMinutes, formatHours
@@ -133,8 +135,15 @@ function normalizeSession(raw) {
     seed: Number(raw.seed) || 1,
     stage: stageForMinutes(minutes),
     meadowStage: meadowStageForMinutes(minutes),
-    completed: raw.completed === true
+    completed: raw.completed === true,
+    spot: normalizeSpot(raw.spot)
   };
+}
+
+// Gibt jedem Baum ohne gültiges Feld einen Platz; vorhandene bleiben stehen.
+function assignSpots(sessions) {
+  const spots = resolveSpots(sessions);
+  sessions.forEach((session, i) => { session.spot = spots[i]; });
 }
 
 export function normalizeState(raw) {
@@ -156,6 +165,7 @@ export function normalizeState(raw) {
   const sessions = Array.isArray(raw.sessions)
     ? raw.sessions.map(normalizeSession).filter(Boolean)
     : [];
+  assignSpots(sessions);
   const totalMinutes = sessions.reduce((sum, x) => sum + x.minutes, 0);
   const unlocked = SPECIES_LIST.filter((sp) => totalMinutes >= sp.need * 60).map((sp) => sp.id);
   if (!unlocked.includes(s.species)) s.species = unlocked[0] || 'eiche';
@@ -413,12 +423,13 @@ export class App {
     if (!host) return;
     const treeAt = (event) => event.target.closest?.('.bz-tree') || null;
     host.addEventListener('pointerover', (event) => {
-      if (!this.treeCardPinned) this.showTreeCard(treeAt(event));
+      if (!this.treeCardPinned && !this.editor?.active) this.showTreeCard(treeAt(event));
     });
     host.addEventListener('pointerleave', () => {
       if (!this.treeCardPinned) this.showTreeCard(null);
     });
     document.addEventListener('click', (event) => {
+      if (this.editor?.active) return;
       const tree = treeAt(event);
       const same = tree && this.treeCardPinned === tree.dataset.tree;
       this.treeCardPinned = tree && !same ? tree.dataset.tree : null;
@@ -426,9 +437,44 @@ export class App {
     });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
+      this.editor?.escape();
       this.treeCardPinned = null;
       this.showTreeCard(null);
     });
+  }
+
+  bindForestEditor() {
+    const host = this.$('waldDays');
+    if (!host) return;
+    this.editor = new ForestEditor({
+      host,
+      sessions: () => this.state.sessions,
+      render: () => this.renderWald(),
+      save: () => this.save()
+    });
+    const on = (id, action) => this.$(id)?.addEventListener('click', action);
+    on('waldEditBtn', () => this.editor.start());
+    on('waldArrangeBtn', () => this.editor.arrange());
+    on('waldUndoBtn', () => this.editor.undo());
+    on('waldDoneBtn', () => this.editor.stop());
+  }
+
+  renderEditBar() {
+    const editing = !!this.editor?.active;
+    const editBtn = this.$('waldEditBtn');
+    if (editBtn) {
+      editBtn.classList.toggle('hidden', editing);
+      editBtn.disabled = !this.state.sessions.length;
+    }
+    this.$('waldEditBar')?.classList.toggle('hidden', !editing);
+    const hint = this.$('waldEditHint');
+    if (hint) {
+      hint.textContent = this.editor?.selected
+        ? 'Wähle ein Feld. Ist es belegt, tauschen die Bäume den Platz.'
+        : 'Ziehe einen Baum auf ein Feld oder klicke ihn an.';
+    }
+    const undo = this.$('waldUndoBtn');
+    if (undo) undo.disabled = !this.editor?.history.length;
   }
 
   showTreeCard(tree) {
@@ -482,6 +528,7 @@ export class App {
       meadowStage: meadowStageForMinutes(minutes),
       completed
     });
+    assignSpots(this.state.sessions);
     this.freshTree = { id: this.state.sessions[this.state.sessions.length - 1].id, shownAt: null };
     this.syncUnlocks();
   }
@@ -722,6 +769,9 @@ export class App {
   }
 
   renderWald() {
+    // Nicht unter der Hand neu zeichnen; nach dem Loslassen wird ohnehin gerendert.
+    if (this.editor?.dragging) return;
+    this.renderEditBar();
     const summary = this.$('waldSummary');
     const stats = computeStats(this.state.sessions);
     if (summary) summary.textContent = `${formatHours(stats.totalMinutes)} · ${stats.totalTrees} ${stats.totalTrees === 1 ? 'Baum' : 'Bäume'}`;
@@ -733,7 +783,8 @@ export class App {
         date: new Date(),
         christmas: this.state.settings.christmas,
         streak: stats.streak,
-        grow: this.growingTree()
+        grow: this.growingTree(),
+        edit: this.editor?.active ? { selected: this.editor.selected } : null
       });
       this.treeCardPinned = null; // Das Kärtchen verschwindet mit der alten Szene.
       this.lastWaldDay = localDayKey();
@@ -1017,6 +1068,7 @@ export class App {
 
   bindUI() {
     this.bindTreeCard();
+    this.bindForestEditor();
     document.querySelectorAll('.tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
@@ -1025,6 +1077,7 @@ export class App {
         const panel = this.$('panel-' + tab.dataset.tab);
         if (panel) panel.classList.add('active');
         if (tab.dataset.tab === 'wald') this.renderWald();
+        else this.editor?.stop();
         if (tab.dataset.tab === 'stats') this.renderStats();
         if (tab.dataset.tab === 'settings') this.renderSettings();
       });

@@ -9,7 +9,7 @@ import {
 } from '../src/trees.js';
 import { normalizeState } from '../src/app.js';
 import { christmasState, christmasTreeSVG, ornamentSlots, ORNAMENT_SLOTS } from '../src/christmas.js';
-import { layoutForest } from '../src/forest-layout.js';
+import { layoutForest, moveTree, nearestSpot, spotCenter, resolveSpots, gridRange } from '../src/forest-layout.js';
 import { forestSceneHTML, WINTER_PALETTE, birdCountForStreak } from '../src/forest.js';
 
 const now = new Date(2026, 10, 22, 12, 0, 0); // So 22. Nov 2026
@@ -182,6 +182,33 @@ const twins = layoutForest(Array.from({ length: 30 }, () => ({ seed: 1, minutes:
 assert.ok(twins.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)), 'Gleiche Seeds finden eigene Plätze');
 const treeTransforms = (scene) => scene.match(/data-tree="[^"]*" transform="[^"]*"/g).sort();
 assert.deepEqual(treeTransforms(summerScene), treeTransforms(winterScene), 'Winter verschiebt keine Bäume');
+for (let r = -4; r <= 4; r += 1) {
+  for (let c = -4; c <= 4; c += 1) {
+    const { x, y } = spotCenter({ c, r });
+    assert.deepEqual(nearestSpot(x + 9, y - 6), { c, r }, 'Nächstes Feld wird getroffen');
+  }
+}
+assert.deepEqual(nearestSpot(99999, -99999, { cols: [-3, 3], rows: [-2, 2] }), { c: 3, r: -2 }, 'Raster begrenzt das Ziel');
+const planted = [{ id: 'a', spot: { c: 0, r: 0 } }, { id: 'b', spot: { c: 2, r: 1 } }];
+assert.equal(moveTree(planted, 'a', { c: -5, r: 3 }), true, 'Freies Feld');
+assert.deepEqual(planted.map((s) => s.spot), [{ c: -5, r: 3 }, { c: 2, r: 1 }]);
+assert.equal(moveTree(planted, 'a', { c: 2, r: 1 }), true, 'Belegtes Feld tauscht');
+assert.deepEqual(planted.map((s) => s.spot), [{ c: 2, r: 1 }, { c: -5, r: 3 }]);
+assert.equal(moveTree(planted, 'a', { c: 2, r: 1 }), false, 'Gleiches Feld ändert nichts');
+assert.equal(moveTree(planted, 'fehlt', { c: 0, r: 0 }), false, 'Unbekannter Baum ändert nichts');
+const spotted = normalizeState({ sessions: [
+  { ...session(0, 25), spot: { c: 7, r: -3 } }, { ...session(0, 30), spot: { c: 7, r: -3 } },
+  { ...session(0, 35), spot: { c: 1.5, r: 'x' } }, session(0, 40), { ...session(0, 45), spot: { c: 99999, r: 0 } }
+] }).sessions;
+assert.deepEqual(spotted[0].spot, { c: 7, r: -3 }, 'Gespeichertes Feld bleibt');
+assert.equal(new Set(spotted.map((s) => `${s.spot.c},${s.spot.r}`)).size, 5, 'Doppelte und kaputte Felder werden ersetzt');
+assert.deepEqual(normalizeState({ sessions: spotted }).sessions.map((s) => s.spot), spotted.map((s) => s.spot), 'Felder überstehen Speichern und Laden');
+const nextSpot = resolveSpots([...spotted, session(0, 50)]);
+assert.deepEqual(nextSpot.slice(0, 5), spotted.map((s) => s.spot), 'Neuer Baum verschiebt keinen anderen');
+assert.deepEqual(gridRange([{ c: 7, r: -3 }]), { cols: [-2, 9], rows: [-5, 2] }, 'Rand mit freien Feldern');
+const editScene = forestSceneHTML(spotted, { date: new Date(2026, 5, 1), edit: { selected: null } });
+assert.ok(editScene.includes('class="bz-grid"') && editScene.includes('forest-scene editing'), 'Umpflanzen zeigt das Raster');
+assert.ok(!summerScene.includes('class="bz-grid"'), 'Sonst kein Raster');
 const growScene = forestSceneHTML([{ ...session(0, 25), id: 'neu"<x>' }], { date: new Date(2026, 5, 1), grow: { id: 'neu"<x>', elapsed: 200 } });
 assert.ok(growScene.includes('class="bz-grow"><animateTransform'), 'Neuer Baum wächst');
 assert.ok(growScene.includes('data-tree="neu&quot;&lt;x&gt;"'), 'IDs werden maskiert');
